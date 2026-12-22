@@ -13,7 +13,7 @@
 
    ```
    Установи мне навык Студии игр.
-   1. Скачай репозиторий: git clone https://github.com/icarusastana-ctrl/studioigor
+   1. Скачай репозиторий: git clone https://github.com/icarusastana-ctrl/sanlingamedev
    2. Ничего в нём не меняй. Отдай мне файлом sanlingamedev.skill из этой папки, чтобы я сохранил навык.
    ```
 
