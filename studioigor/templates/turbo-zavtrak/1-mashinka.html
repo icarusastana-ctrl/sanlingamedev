@@ -1,0 +1,7254 @@
+<!doctype html>
+<!-- Турбо-Завтрак · этап 1 из 8: стол и машинка · Кнопки: WASD или стрелки — ехать, V — камера, R — вернуться на дорогу -->
+<html lang="ru">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+    <title>Турбо-Завтрак — этап 1 из 8</title>
+    <script>
+// ╔═══════════════════════════════════════════════════════════════════╗
+// ║  ПУЛЬТ ИГРЫ                                                       ║
+// ║  Меняй значение справа от двоеточия — и игра изменится.           ║
+// ║  Текст пиши в кавычках, числа — без кавычек, дробные через точку. ║
+// ╚═══════════════════════════════════════════════════════════════════╝
+const GAME = {
+  paint: "tomato",          // цвет машинки: tomato, honey, lemon, mint, turquoise, cobalt, plum, strawberry
+  camera: "iso",            // камера: iso — сбоку сверху, chase — за машинкой, wide — весь стол
+  speed: 1,                 // скорость: 0.7 спокойно, 1 как задумано, 1.4 очень быстро
+  steering: 1,              // руль: 0.8 плавный, 1 обычный, 1.3 резкий
+};
+    </script>
+    <style>
+:root {
+  --cream: #fff8e8;
+  --cream-dark: #f3e1c1;
+  --ink: #2b211c;
+  --ink-soft: #6b4e38;
+  --coral: #ff5a43;
+  --coral-deep: #c4301f;
+  --sun: #ffc62e;
+  --mint: #36cf86;
+  --paper: #fff8e8;
+  --lift: 0 4px 0 var(--ink), 0 10px 18px rgba(60, 34, 14, 0.2);
+  --font-ui: 'Nunito', ui-rounded, 'SF Pro Rounded', 'Trebuchet MS', 'Segoe UI', system-ui, sans-serif;
+  --spring: cubic-bezier(0.2, 1.6, 0.35, 1);
+}
+
+* {
+  box-sizing: border-box;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-tap-highlight-color: transparent;
+}
+
+html,
+body,
+#app {
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  padding: 0;
+  overflow: hidden;
+  background: #f0dcb8;
+  font-family: var(--font-ui);
+  color: var(--ink);
+}
+
+#game-canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+  touch-action: none;
+}
+
+button {
+  font-family: var(--font-ui);
+  color: var(--ink);
+}
+
+:focus-visible {
+  outline: 3px solid #1f6fe0;
+  outline-offset: 3px;
+}
+
+i[data-icon] {
+  display: inline-flex;
+  font-style: normal;
+}
+
+.hidden {
+  display: none !important;
+}
+
+.lettering {
+  display: block;
+  width: 100%;
+  height: auto;
+  overflow: visible;
+}
+
+/* Overlays */
+.overlay {
+  position: fixed;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  pointer-events: none;
+  opacity: 0;
+  visibility: hidden;
+  transition: opacity 0.28s ease, visibility 0s 0.28s;
+  z-index: 20;
+}
+
+.overlay.visible {
+  opacity: 1;
+  visibility: visible;
+  pointer-events: auto;
+  transition: opacity 0.28s ease;
+}
+
+/* Title */
+#title-overlay {
+  align-items: flex-start;
+  justify-content: flex-start;
+  padding: clamp(16px, 4.2vh, 44px) clamp(16px, 3.6vw, 56px);
+}
+
+.title-stack {
+  width: min(430px, 100%);
+  display: flex;
+  flex-direction: column;
+  gap: clamp(12px, 3vh, 28px);
+}
+
+.logo {
+  margin: 0;
+  width: min(100%, 52vh);
+  filter: drop-shadow(0 12px 14px rgba(70, 38, 12, 0.28));
+  transform: rotate(-3deg);
+  transform-origin: 0 100%;
+}
+
+.logo .lt {
+  animation: letterDrop 0.6s var(--spring) backwards;
+  animation-delay: calc(var(--i) * 45ms + 120ms);
+}
+
+@keyframes letterDrop {
+  from { transform: translateY(-70px); opacity: 0; }
+}
+
+.title-card {
+  padding: 16px 18px 20px;
+  border-radius: 26px;
+  background: var(--paper);
+  border: 3.5px solid var(--ink);
+  box-shadow: 0 8px 0 var(--ink), 0 24px 40px rgba(70, 38, 12, 0.28);
+}
+
+.card-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  margin: 0 4px 10px;
+}
+
+.picker-label {
+  font-size: 15px;
+  font-weight: 800;
+  color: var(--ink-soft);
+}
+
+.picker-name {
+  font-size: 19px;
+  font-weight: 900;
+}
+
+.garage {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 9px;
+  margin-bottom: 15px;
+}
+
+/* Paint row: colours the chosen car */
+.paints {
+  display: flex;
+  justify-content: space-between;
+  margin: 0 5px 18px;
+}
+
+.paint-dot {
+  position: relative;
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  border-radius: 50%;
+  border: 3px solid var(--ink);
+  background: radial-gradient(circle at 34% 28%, rgba(255, 255, 255, 0.75) 0 13%, transparent 15%), var(--car);
+  cursor: pointer;
+  transition: transform 0.16s var(--spring), box-shadow 0.15s ease;
+}
+
+.paint-dot::after {
+  content: '';
+  position: absolute;
+  inset: -9px -5px;
+}
+
+.paint-dot:hover {
+  transform: scale(1.12);
+}
+
+.paint-dot.active {
+  box-shadow: 0 0 0 3px var(--paper), 0 0 0 6px var(--ink);
+}
+
+.car-card {
+  position: relative;
+  height: 74px;
+  padding: 0;
+  border-radius: 16px;
+  border: 3px solid var(--ink);
+  background: color-mix(in srgb, var(--car) 30%, #fffaf0);
+  cursor: pointer;
+  transition: transform 0.16s var(--spring), background 0.15s ease, box-shadow 0.15s ease;
+}
+
+.car-card img {
+  position: absolute;
+  left: 50%;
+  bottom: 3px;
+  width: 118%;
+  transform: translateX(-50%);
+  transition: transform 0.2s var(--spring);
+  pointer-events: none;
+}
+
+.car-card:hover img {
+  transform: translateX(-50%) translateY(-4px) scale(1.06);
+}
+
+.car-card.active {
+  background: var(--car);
+  box-shadow: 0 5px 0 var(--ink);
+  transform: translateY(-5px);
+}
+
+.car-card.active img {
+  transform: translateX(-50%) translateY(-6px) scale(1.14);
+}
+
+.title-actions {
+  display: grid;
+  grid-template-columns: 1.2fr 1fr;
+  gap: 11px;
+}
+
+.toy-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  min-height: 54px;
+  padding: 10px 12px;
+  border-radius: 18px;
+  border: 3.5px solid var(--ink);
+  font-size: 15px;
+  font-weight: 900;
+  letter-spacing: 0.02em;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: transform 0.1s ease, box-shadow 0.1s ease, background 0.12s ease;
+}
+
+.toy-btn.primary {
+  background: var(--coral);
+  color: #fff;
+  font-size: 20px;
+  text-shadow: 0 2px 0 var(--coral-deep);
+  box-shadow: 0 6px 0 var(--ink), inset 0 -5px 0 rgba(150, 20, 8, 0.28), inset 0 3px 0 rgba(255, 255, 255, 0.4);
+}
+
+.toy-btn.primary:hover {
+  background: #ff6d57;
+}
+
+.toy-btn.secondary {
+  background: #fff;
+  box-shadow: 0 6px 0 var(--ink), inset 0 -5px 0 var(--cream-dark);
+}
+
+.toy-btn:hover {
+  transform: translateY(-2px);
+}
+
+.toy-btn:active {
+  transform: translateY(5px);
+  box-shadow: 0 1px 0 var(--ink);
+}
+
+.controls-strip {
+  position: absolute;
+  left: 50%;
+  bottom: clamp(12px, 3vh, 26px);
+  transform: translateX(-50%);
+  display: flex;
+  gap: 18px;
+  padding: 9px 20px;
+  border-radius: 999px;
+  background: rgba(43, 33, 28, 0.82);
+  color: #fff3dc;
+  white-space: nowrap;
+}
+
+.key-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 13px;
+  font-weight: 700;
+}
+
+kbd {
+  display: inline-block;
+  min-width: 22px;
+  padding: 2px 6px 3px;
+  margin-right: 1px;
+  border-radius: 6px;
+  background: #fff8e8;
+  color: var(--ink);
+  box-shadow: 0 2px 0 #b99f78;
+  font-family: var(--font-ui);
+  font-size: 11px;
+  font-weight: 900;
+  text-align: center;
+}
+
+/* Countdown */
+#countdown-overlay,
+#countdown-overlay.visible {
+  pointer-events: none;
+}
+
+.countdown-text {
+  margin-bottom: 34vh; /* keeps the player's car visible below the digits */
+  transform: rotate(-4deg);
+  transition: transform 0.22s var(--spring);
+  filter: drop-shadow(0 14px 14px rgba(60, 34, 14, 0.32));
+}
+
+.countdown-text .lettering {
+  width: auto;
+  height: clamp(130px, 27vh, 230px);
+  max-width: 88vw;
+}
+
+.countdown-text.go {
+  transform: rotate(2deg);
+}
+
+.countdown-text.pop {
+  transform: scale(1.28) rotate(-7deg);
+}
+
+/* HUD */
+.hud {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  z-index: 10;
+  font-variant-numeric: tabular-nums;
+}
+
+.hud-top-left {
+  position: fixed;
+  top: 16px;
+  left: 16px;
+  display: flex;
+  align-items: flex-start;
+  gap: 9px;
+}
+
+.sticker-pill {
+  display: flex;
+  flex-direction: column;
+  padding: 7px 15px 6px;
+  border-radius: 17px;
+  background: var(--paper);
+  border: 3px solid var(--ink);
+  box-shadow: var(--lift);
+}
+
+.place-pill {
+  padding: 7px 18px 6px;
+  background: var(--sun);
+}
+
+.pill-label {
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 0.03em;
+  color: var(--ink-soft);
+}
+
+.place-pill .pill-label {
+  color: #5a3a08;
+}
+
+.pill-value {
+  font-size: 25px;
+  font-weight: 900;
+  line-height: 1.08;
+}
+
+.place-pill .pill-value {
+  font-size: 38px;
+  line-height: 0.98;
+}
+
+.pill-value small {
+  font-size: 0.56em;
+  opacity: 0.7;
+  margin-left: 1px;
+}
+
+.time-pill .pill-value {
+  min-width: 92px;
+}
+
+.hud-top-right {
+  position: fixed;
+  top: 16px;
+  right: 16px;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 11px;
+}
+
+#minimap {
+  width: 184px;
+  height: 130px;
+  border-radius: 20px;
+  background: var(--paper);
+  border: 3px solid var(--ink);
+  box-shadow: var(--lift);
+}
+
+.quick-actions {
+  display: flex;
+  gap: 7px;
+  pointer-events: auto;
+}
+
+.icon-btn {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-width: 38px;
+  height: 36px;
+  padding: 0 8px;
+  border-radius: 12px;
+  background: var(--paper);
+  border: 2.5px solid var(--ink);
+  box-shadow: 0 3px 0 var(--ink);
+  font-size: 12px;
+  font-weight: 900;
+  cursor: pointer;
+  transition: transform 0.1s ease, background 0.15s ease;
+}
+
+.icon-btn.wide {
+  padding: 0 11px 0 9px;
+}
+
+.icon-btn:hover {
+  transform: translateY(-1px);
+  background: #fff;
+}
+
+.icon-btn:active {
+  transform: translateY(3px);
+  box-shadow: none;
+}
+
+.icon-btn.off {
+  background: #e2d3b8;
+}
+
+.icon-btn.off svg {
+  opacity: 0.45;
+}
+
+.icon-btn.off::after {
+  content: '';
+  position: absolute;
+  width: 26px;
+  height: 3px;
+  border-radius: 2px;
+  background: var(--coral-deep);
+  transform: rotate(-42deg);
+}
+
+.wrong-way,
+.off-track,
+.event-banner {
+  position: fixed;
+  left: 50%;
+  border-radius: 999px;
+  border: 3px solid var(--ink);
+  font-weight: 900;
+  white-space: nowrap;
+}
+
+.wrong-way {
+  top: 104px;
+  transform: translateX(-50%);
+  padding: 9px 24px;
+  background: var(--coral-deep);
+  color: #fff;
+  font-size: 22px;
+  box-shadow: 0 5px 0 var(--ink);
+  animation: pulseBounce 0.45s ease infinite alternate;
+}
+
+.off-track {
+  bottom: 122px;
+  transform: translateX(-50%);
+  padding: 6px 18px;
+  background: #ffa22b;
+  font-size: 15px;
+  box-shadow: 0 4px 0 var(--ink);
+}
+
+.event-banner {
+  top: 19%;
+  z-index: 35;
+  pointer-events: none;
+  transform: translateX(-50%) rotate(-2.5deg);
+  padding: 9px 28px 10px;
+  background: var(--sun);
+  font-size: 28px;
+  box-shadow: 0 6px 0 var(--ink), 0 16px 22px rgba(60, 34, 14, 0.22);
+  animation: popIn 0.28s var(--spring);
+}
+
+@keyframes pulseBounce {
+  from { transform: translateX(-50%) scale(1); }
+  to { transform: translateX(-50%) scale(1.07); }
+}
+
+@keyframes popIn {
+  from { transform: translateX(-50%) scale(0.55) rotate(-6deg); opacity: 0; }
+}
+
+.hud-bottom {
+  position: fixed;
+  left: 50%;
+  bottom: 20px;
+  transform: translateX(-50%);
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  height: 62px;
+  padding: 0 20px 0 104px;
+  border-radius: 24px;
+  background: var(--paper);
+  border: 3px solid var(--ink);
+  box-shadow: 0 5px 0 var(--ink), 0 14px 24px rgba(60, 34, 14, 0.24);
+}
+
+/* Speedometer: a dial that overlaps the panel, --spd (0..1) sweeps the arc */
+.speed-gauge {
+  --spd: 0;
+  --arc: var(--mint);
+  position: absolute;
+  left: -14px;
+  bottom: -6px;
+  width: 104px;
+  height: 104px;
+  border-radius: 50%;
+  border: 3.5px solid var(--ink);
+  box-shadow: 0 5px 0 var(--ink);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  background:
+    radial-gradient(circle, #fffdf6 0 58%, var(--ink) 58.5% 61%, transparent 61.5%),
+    conic-gradient(from 225deg, var(--arc) calc(var(--spd) * 270deg), #ead7b4 0 270deg, var(--cream) 0);
+}
+
+.speed-gauge.hot {
+  --arc: #ff4f7b;
+}
+
+.speed-num {
+  font-size: 30px;
+  font-weight: 900;
+  line-height: 0.95;
+}
+
+.speed-unit {
+  font-size: 10px;
+  font-weight: 900;
+  color: var(--ink-soft);
+}
+
+.boost-cluster {
+  width: min(230px, 38vw);
+}
+
+.boost-head {
+  display: flex;
+  justify-content: space-between;
+  font-size: 11.5px;
+  font-weight: 900;
+  margin-bottom: 4px;
+}
+
+.boost-hint {
+  color: var(--coral-deep);
+}
+
+.boost-row {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.boost-track {
+  flex: 1;
+  height: 18px;
+  border-radius: 999px;
+  background: #ead7b4;
+  border: 2.5px solid var(--ink);
+  overflow: hidden;
+  padding: 2px;
+}
+
+.boost-fill {
+  height: 100%;
+  width: 35%;
+  border-radius: 999px;
+  background: linear-gradient(90deg, #ffc62e 0%, #ff7a2f 55%, #ff3d7f 100%);
+  box-shadow: inset 0 3px 0 rgba(255, 255, 255, 0.45);
+  transition: width 0.08s linear;
+}
+
+.boost-fill.ready {
+  animation: boostGlow 0.55s ease infinite alternate;
+}
+
+@keyframes boostGlow {
+  to { filter: brightness(1.16); }
+}
+
+.star-counter {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  min-width: 52px;
+  font-size: 23px;
+  font-weight: 900;
+}
+
+/* Finish card */
+#finish-overlay,
+#pause-overlay,
+#maps-overlay {
+  background: rgba(43, 27, 16, 0.42);
+}
+
+.finish-card,
+.paper-card {
+  position: relative;
+  width: min(480px, 94vw);
+  max-height: 96vh;
+  padding: 26px 24px 26px;
+  border-radius: 30px;
+  background: var(--paper);
+  border: 4px solid var(--ink);
+  box-shadow: 0 10px 0 var(--ink), 0 28px 50px rgba(43, 27, 16, 0.4);
+  text-align: center;
+}
+
+.overlay.visible .finish-card,
+.overlay.visible .paper-card {
+  animation: cardIn 0.45s var(--spring);
+}
+
+@keyframes cardIn {
+  from { transform: translateY(60px) scale(0.9); }
+}
+
+.title-badge {
+  display: inline-block;
+  padding: 5px 16px;
+  border-radius: 999px;
+  background: var(--ink);
+  color: #fff3dc;
+  font-size: 13px;
+  font-weight: 900;
+}
+
+.finish-title {
+  margin: 12px 0 16px;
+}
+
+.finish-title .lettering {
+  width: auto;
+  height: clamp(62px, 12vh, 96px);
+  max-width: 100%;
+  margin: 0 auto;
+}
+
+.finish-stats {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  margin-bottom: 14px;
+  border-radius: 16px;
+  background: var(--cream-dark);
+}
+
+.stat-box {
+  padding: 9px 4px 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+
+.stat-val {
+  font-size: 19px;
+  font-weight: 900;
+  font-variant-numeric: tabular-nums;
+}
+
+.standings-list {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  margin-bottom: 20px;
+}
+
+.standing-row {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  height: 46px;
+  padding: 0 16px 0 9px;
+  border-radius: 15px;
+  background: #fff;
+  border: 2.5px solid transparent;
+  font-weight: 800;
+  font-size: 16px;
+}
+
+.standing-row.player {
+  background: #ffe38f;
+  border-color: var(--ink);
+}
+
+.standing-place {
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  background: #ece0cc;
+  font-size: 15px;
+  font-weight: 900;
+}
+
+.standing-place.p1 { background: #ffc62e; }
+.standing-place.p2 { background: #cfd6de; }
+.standing-place.p3 { background: #e9a672; }
+
+.standing-car {
+  width: 74px;
+  margin: -14px 0 -8px;
+}
+
+.standing-dot {
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  border: 2px solid var(--ink);
+}
+
+.standing-name {
+  flex: 1;
+  text-align: left;
+}
+
+.standing-time {
+  font-variant-numeric: tabular-nums;
+}
+
+.finish-actions {
+  display: grid;
+  grid-template-columns: 1.6fr 1fr;
+  gap: 11px;
+}
+
+/* Pause */
+.pause-card {
+  width: min(400px, 92vw);
+}
+
+.pause-card .finish-title {
+  margin: 0 0 20px;
+}
+
+.pause-actions {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 11px;
+  margin-top: 16px;
+}
+
+/* Saved maps */
+#maps-overlay {
+  z-index: 30; /* above the builder */
+}
+
+.maps-card {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  max-height: min(620px, 92vh);
+  padding: 20px 20px 22px;
+  text-align: left;
+}
+
+.maps-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.maps-head h2 {
+  margin: 0;
+  font-size: 25px;
+  font-weight: 900;
+}
+
+.maps-form label {
+  display: block;
+  margin-bottom: 6px;
+  font-size: 13px;
+  font-weight: 800;
+  color: var(--ink-soft);
+}
+
+.maps-row {
+  display: flex;
+  gap: 9px;
+}
+
+.maps-row input {
+  flex: 1;
+  min-width: 0;
+  height: 42px;
+  padding: 0 13px;
+  border-radius: 12px;
+  border: 2.5px solid var(--ink);
+  background: #fff;
+  color: var(--ink);
+  font: 800 16px var(--font-ui);
+  user-select: text;
+  -webkit-user-select: text;
+}
+
+.maps-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 0;
+  padding: 0 2px 4px 0;
+  list-style: none;
+  overflow-y: auto;
+}
+
+.map-item {
+  display: grid;
+  grid-template-columns: 78px minmax(0, 1fr) auto auto;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 10px;
+  border-radius: 16px;
+  background: #fff;
+  border: 2.5px solid var(--cream-dark);
+}
+
+.map-item.current {
+  background: #ffe38f;
+  border-color: var(--ink);
+}
+
+.map-item svg {
+  display: block;
+  width: 78px;
+  height: 52px;
+}
+
+.map-item b,
+.map-item small {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.map-item b {
+  font-size: 16px;
+  font-weight: 900;
+}
+
+.map-item small {
+  font-size: 12.5px;
+  font-weight: 700;
+  color: var(--ink-soft);
+}
+
+.maps-empty {
+  padding: 18px;
+  border-radius: 16px;
+  background: var(--cream-dark);
+  font-size: 15px;
+  font-weight: 700;
+  text-align: center;
+}
+
+.b-chip.sure,
+.b-chip.sure:hover {
+  background: var(--coral);
+  color: #fff;
+}
+
+/* Track builder */
+.builder-ui {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  z-index: 25;
+}
+
+.builder-top {
+  position: fixed;
+  top: 14px;
+  left: 14px;
+  right: 14px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.builder-badge {
+  padding: 9px 18px;
+  border-radius: 16px;
+  background: var(--sun);
+  border: 3px solid var(--ink);
+  box-shadow: 0 4px 0 var(--ink);
+  font-size: 16px;
+  font-weight: 900;
+}
+
+.builder-badge small {
+  display: block;
+  max-width: 190px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 12.5px;
+  font-weight: 800;
+}
+
+.builder-badge small:empty {
+  display: none;
+}
+
+/* What an item does: shown over its button and over the item on the table */
+.b-tip {
+  position: fixed;
+  z-index: 27;
+  left: 0;
+  top: 0;
+  width: max-content;
+  max-width: min(300px, 88vw);
+  padding: 11px 15px 13px;
+  border-radius: 16px;
+  background: var(--paper);
+  border: 3px solid var(--ink);
+  box-shadow: 0 5px 0 var(--ink), 0 14px 24px rgba(60, 34, 14, 0.24);
+  pointer-events: none;
+}
+
+.b-tip b {
+  display: block;
+  margin-bottom: 3px;
+  font-size: 15px;
+  font-weight: 900;
+}
+
+.b-tip span {
+  display: block;
+  font-size: 14px;
+  font-weight: 700;
+  line-height: 1.38;
+}
+
+.builder-pin-controls,
+.builder-top-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 7px;
+  padding: 7px 9px;
+  border-radius: 18px;
+  background: var(--paper);
+  border: 3px solid var(--ink);
+  box-shadow: 0 4px 0 var(--ink);
+  font-size: 13px;
+  font-weight: 900;
+  pointer-events: auto;
+}
+
+.builder-pin-controls {
+  padding-left: 14px;
+}
+
+.b-chip,
+.b-tool {
+  min-height: 34px;
+  padding: 5px 13px;
+  border-radius: 11px;
+  border: 2.5px solid var(--ink);
+  background: #fff;
+  font-size: 13px;
+  font-weight: 900;
+  cursor: pointer;
+  box-shadow: 0 3px 0 var(--ink);
+  transition: transform 0.1s ease, background 0.12s ease;
+}
+
+.b-chip:hover,
+.b-tool:hover {
+  background: #fff1cf;
+  transform: translateY(-1px);
+}
+
+.b-chip:active,
+.b-tool:active {
+  transform: translateY(3px);
+  box-shadow: none;
+}
+
+.b-chip.danger {
+  background: #ffc3bb;
+}
+
+.b-chip.save {
+  background: var(--sun);
+}
+
+.b-chip.go {
+  background: var(--mint);
+  padding: 5px 20px;
+}
+
+.b-chip.go:hover {
+  background: #52e09c;
+}
+
+.builder-bottom {
+  position: fixed;
+  left: 12px;
+  right: 12px;
+  bottom: 18px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 9px;
+}
+
+.builder-hint {
+  padding: 6px 16px;
+  border-radius: 999px;
+  background: rgba(43, 33, 28, 0.86);
+  color: #fff3dc;
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.builder-tools {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 7px;
+  padding: 10px 12px 12px;
+  border-radius: 22px;
+  background: var(--paper);
+  border: 3px solid var(--ink);
+  box-shadow: 0 5px 0 var(--ink), 0 14px 24px rgba(60, 34, 14, 0.24);
+  max-width: 100%;
+  pointer-events: auto;
+}
+
+.b-tool.active {
+  background: var(--sun);
+}
+
+/* Touch controls */
+.touch-controls {
+  position: fixed;
+  inset: auto max(16px, env(safe-area-inset-right)) 100px max(16px, env(safe-area-inset-left));
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-end;
+  pointer-events: none;
+  z-index: 15;
+}
+
+.touch-left,
+.touch-right {
+  display: flex;
+  align-items: flex-end;
+  gap: 10px;
+  pointer-events: auto;
+}
+
+.touch-btn {
+  width: 68px;
+  height: 68px;
+  padding: 0;
+  border-radius: 50%;
+  border: 3px solid var(--ink);
+  background: rgba(255, 248, 232, 0.9);
+  box-shadow: 0 5px 0 var(--ink);
+  font-size: 22px;
+  font-weight: 900;
+  touch-action: none;
+}
+
+.touch-btn.gas {
+  width: 82px;
+  height: 82px;
+  background: var(--coral);
+  color: #fff;
+  font-size: 19px;
+  text-shadow: 0 2px 0 var(--coral-deep);
+}
+
+.touch-btn.small {
+  width: 60px;
+  height: 60px;
+  font-size: 11.5px;
+}
+
+.touch-btn.drift {
+  background: var(--sun);
+}
+
+.touch-btn.boost {
+  background: var(--mint);
+}
+
+.touch-btn.pressed {
+  transform: translateY(4px);
+  box-shadow: 0 1px 0 var(--ink);
+}
+
+@media (pointer: coarse) {
+  .controls-strip,
+  .boost-hint {
+    display: none;
+  }
+}
+
+@media (max-width: 1000px) {
+  .controls-strip {
+    display: none;
+  }
+}
+
+/* Phones held upright */
+@media (max-width: 680px) {
+  .countdown-text .lettering {
+    max-width: 72vw;
+  }
+  #title-overlay {
+    padding: 18px 14px 20px;
+  }
+  .title-stack {
+    width: 100%;
+    height: 100%;
+    justify-content: space-between;
+  }
+  .logo {
+    width: min(100%, 380px);
+    margin: 0 auto;
+    transform-origin: 50% 50%;
+  }
+  .hud-top-left {
+    top: 10px;
+    left: 10px;
+    gap: 6px;
+  }
+  .hud-top-right {
+    top: 10px;
+    right: 10px;
+    gap: 8px;
+  }
+  #minimap {
+    width: 112px;
+    height: 79px;
+    border-radius: 14px;
+  }
+  .quick-actions {
+    flex-direction: column;
+  }
+  .icon-btn.wide span {
+    display: none;
+  }
+  .icon-btn.wide {
+    padding: 0 8px;
+  }
+  .sticker-pill {
+    padding: 5px 9px 4px;
+    border-radius: 13px;
+  }
+  .place-pill {
+    padding: 5px 12px 4px;
+  }
+  .pill-value {
+    font-size: 18px;
+  }
+  .place-pill .pill-value {
+    font-size: 27px;
+  }
+  .time-pill .pill-value {
+    min-width: 66px;
+  }
+  .event-banner {
+    font-size: 22px;
+    padding: 8px 20px;
+  }
+  .hud-bottom {
+    bottom: 14px;
+    height: 54px;
+    padding: 0 14px 0 88px;
+    gap: 10px;
+  }
+  .speed-gauge {
+    left: -8px;
+    width: 88px;
+    height: 88px;
+  }
+  .speed-num {
+    font-size: 25px;
+  }
+  .off-track {
+    bottom: 196px;
+  }
+  .touch-controls {
+    bottom: 112px;
+  }
+  .touch-right {
+    display: grid;
+    grid-template-columns: auto auto;
+    justify-items: end;
+  }
+  .touch-btn.gas {
+    grid-column: 2;
+  }
+  .touch-btn.small.drift {
+    grid-column: 1;
+  }
+  .touch-btn.small.boost {
+    grid-column: 2;
+    grid-row: 1;
+  }
+  .touch-btn.gas,
+  .touch-btn.small.drift {
+    grid-row: 2;
+  }
+  .finish-card {
+    padding: 20px 14px 22px;
+  }
+  .map-item {
+    grid-template-columns: 62px minmax(0, 1fr) auto;
+    gap: 7px 10px;
+  }
+  .map-item svg {
+    grid-row: span 2;
+    width: 62px;
+    height: 42px;
+  }
+  .map-item div {
+    grid-column: span 2;
+  }
+  .map-item .b-chip {
+    justify-self: start;
+  }
+  .builder-badge {
+    display: none;
+  }
+  .builder-top {
+    left: 10px;
+    right: 10px;
+    top: 10px;
+  }
+  .builder-pin-controls,
+  .builder-top-actions {
+    gap: 5px;
+    padding: 6px 7px;
+  }
+  .b-chip,
+  .b-tool {
+    padding: 5px 10px;
+    font-size: 12px;
+  }
+  .builder-hint {
+    text-align: center;
+  }
+  .stat-val {
+    font-size: 16px;
+  }
+  .stat-box .pill-label {
+    font-size: 10px;
+  }
+}
+
+/* Phones held sideways */
+@media (max-height: 480px) and (min-width: 560px) {
+  .title-stack {
+    width: 340px;
+    gap: 10px;
+  }
+  .logo {
+    width: 150px;
+  }
+  .title-card {
+    padding: 10px 14px 14px;
+  }
+  .card-head {
+    margin-bottom: 6px;
+  }
+  .garage {
+    gap: 7px;
+    margin-bottom: 11px;
+  }
+  .car-card {
+    height: 42px;
+  }
+  .car-card img {
+    width: 88%;
+    bottom: 0;
+  }
+  .paints {
+    margin-bottom: 12px;
+  }
+  .paint-dot {
+    width: 24px;
+    height: 24px;
+  }
+  .toy-btn {
+    min-height: 44px;
+  }
+  #minimap {
+    width: 128px;
+    height: 90px;
+  }
+  .hud-bottom {
+    bottom: 10px;
+    height: 48px;
+  }
+  .speed-gauge {
+    width: 84px;
+    height: 84px;
+  }
+  .speed-num {
+    font-size: 24px;
+  }
+  .hud-bottom {
+    padding-left: 82px;
+  }
+  .boost-cluster {
+    width: 120px;
+  }
+  .boost-hint {
+    display: none;
+  }
+  .touch-controls {
+    bottom: 18px;
+  }
+  .finish-card {
+    width: min(720px, 94vw);
+    padding: 14px 18px 18px;
+    display: grid;
+    grid-template-columns: 1fr 1.25fr;
+    column-gap: 18px;
+    align-items: center;
+  }
+  .finish-card .title-badge {
+    grid-area: 1 / 1;
+    justify-self: center;
+  }
+  .finish-title {
+    grid-area: 2 / 1;
+    margin: 6px 0;
+  }
+  .finish-title .lettering {
+    height: auto;
+    width: 100%;
+    max-height: 70px;
+  }
+  .finish-stats {
+    grid-area: 3 / 1;
+    grid-template-columns: 1fr 1fr;
+    margin: 0;
+  }
+  .stat-box {
+    padding: 5px 4px;
+  }
+  .standings-list {
+    grid-area: 1 / 2 / 4 / 3;
+    margin: 0;
+  }
+  .finish-actions {
+    grid-column: 1 / 3;
+    margin-top: 12px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation: none !important;
+    transition: none !important;
+  }
+}
+
+/* Пока гонки нет, подсказка с кнопками висит сверху и не мешает спидометру */
+.controls-strip.free-drive {
+  top: clamp(12px, 3vh, 26px);
+  bottom: auto;
+}
+    </style>
+  </head>
+  <body>
+    <div id="app">
+      <canvas id="game-canvas"></canvas>
+
+      <!-- Гонки пока нет: подсказка с кнопками всегда на экране -->
+      <div class="controls-strip free-drive">
+        <span class="key-pill"><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> газ / руль</span>
+        <span class="key-pill"><kbd>V</kbd> камера</span>
+        <span class="key-pill"><kbd>R</kbd> на трассу</span>
+      </div>
+
+      <!-- In-Race HUD -->
+      <div id="hud" class="hud hidden">
+
+        <div class="hud-top-right">
+          <div class="quick-actions">
+            <button id="cam-btn" class="icon-btn wide" type="button" title="Сменить камеру (V)" aria-label="Сменить камеру">
+              <i data-icon="camera"></i><span id="cam-label">ИЗО</span>
+            </button>
+          </div>
+        </div>
+
+        <div id="off-track" class="off-track hidden">ВНЕ ТРАССЫ!</div>
+
+        <div class="hud-bottom">
+          <div class="speed-gauge" id="speed-gauge">
+            <span id="hud-speed" class="speed-num">0</span>
+            <span class="speed-unit">КМ/Ч</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- Touch Controls (shown only on coarse pointers / mobile) -->
+      <div id="touch-controls" class="touch-controls hidden">
+        <div class="touch-left">
+          <button class="touch-btn" data-touch="left">◀</button>
+          <button class="touch-btn" data-touch="right">▶</button>
+        </div>
+        <div class="touch-right">
+          <button class="touch-btn gas" data-touch="up">ГАЗ</button>
+        </div>
+      </div>
+
+
+
+
+      <!-- Short messages: used both in the race and in the builder -->
+      <div id="event-banner" class="event-banner hidden" role="status"></div>
+
+    </div>
+
+    <script src="dvizhok.js"></script>
+    <script type="module">
+// Код игры «Турбо-Завтрак». Этап 1 из 8: стол и машинка.
+// Строк кода: 5734. Частей: 15 (pult, physics, textures, geo, trackData, track, car, room, props, diorama, picture, quiet, game, logo, main).
+// Настройки игры — в самом начале страницы, в блоке GAME.
+// ════════════════════════════════════════════════════════════════════════════
+//  pult.js — ПУЛЬТ: читает настройки GAME из начала страницы
+// ════════════════════════════════════════════════════════════════════════════
+// Пульт игры. Сами настройки лежат в самом начале страницы, в блоке GAME: их можно менять прямо там.
+// Здесь игра читает их и подстраховывается: если в пульте опечатка, берётся обычное значение.
+var pult = typeof GAME === "object" && GAME ? GAME : {};
+var number = (key, normal, min, max) => {
+	const v = Number(pult[key]);
+	return Number.isFinite(v) && pult[key] !== "" && pult[key] !== null ? Math.min(max, Math.max(min, v)) : normal;
+};
+var text = (key, normal, max = 24) => typeof pult[key] === "string" && pult[key].trim() ? pult[key].trim().slice(0, max) : normal;
+var flag = (key, normal) => typeof pult[key] === "boolean" ? pult[key] : normal;
+var PULT = {
+	title: text("title", "ТУРБО ЗАВТРАК").toUpperCase(),
+	// название на заставке
+	player: text("player", "", 14),
+	// ник игрока
+	car: text("car", "racer"),
+	// машинка
+	paint: text("paint", "tomato"),
+	// цвет машинки
+	camera: text("camera", "iso"),
+	// камера на старте
+	speed: number("speed", 1, .4, 2),
+	// скорость и разгон
+	steering: number("steering", 1, .5, 2),
+	// резкость руля
+	laps: Math.round(number("laps", 3, 1, 9)),
+	// кругов в гонке
+	rivals: Math.round(number("rivals", 3, 0, 3)),
+	// сколько соперников
+	rivalSkill: number("rivalSkill", 1, .6, 1.15),
+	// сила соперников
+	gravity: number("gravity", 1, .3, 2),
+	// сила тяжести
+	nitro: number("nitro", 1, 0, 2.5),
+	// сила турбо
+	cat: flag("cat", true),
+	// кот Рыжик
+	sound: flag("sound", true),
+	// звуки
+	music: flag("music", true)
+};
+// музыка
+
+// ════════════════════════════════════════════════════════════════════════════
+//  physics.js — ФИЗИКА: как машинки разгоняются, поворачивают, прыгают и сталкиваются
+// ════════════════════════════════════════════════════════════════════════════
+// ===================== ЧИСЛА. НЕ ПОДБИРАТЬ ЗАНОВО =====================
+var STEP = 1 / 120;
+// фиксированный шаг симуляции, секунды
+var P = {
+	top: 31,
+	acc: 25,
+	// максимальная скорость (ед/с) и разгон (ед/с²)
+	boostTop: 1.42,
+	boostAcc: 62,
+	// при ускорении: множитель максимума и разгон
+	overTop: 1.6,
+	// насколько быстрее гаснет скорость выше максимума
+	coast: .9,
+	// затухание без газа (1/с, экспонента)
+	brake: 46,
+	reverseAcc: 18,
+	reverseTop: 9,
+	steerEase: 11,
+	// сглаживание руля (1/с)
+	turn: 2.55,
+	turnDrift: 3.25,
+	// скорость поворота, рад/с
+	turnFullAt: 8,
+	// с этой скорости руль работает в полную силу
+	turnFade: 120,
+	// лёгкое ослабление руля на скорости
+	yawEase: 14,
+	yawEaseIce: 3,
+	// как быстро кузов входит в поворот
+	grip: 8.5,
+	gripDrift: 4.6,
+	gripIce: 1.1,
+	// гашение бокового скольжения (1/с)
+	align: 5,
+	// доворот вектора скорости к носу машины (1/с)
+	driftMin: 9,
+	driftLoss: .1,
+	// занос только быстрее этого; потеря скорости 10% в секунду
+	offTop: .56,
+	offTopBoost: .8,
+	wetTop: .55,
+	// множители максимума: обочина, обочина+ускорение, лужа
+	offMargin: .9,
+	// обочина начинается на столько дальше края дороги
+	gravity: 34,
+	jump: 1.05,
+	liftMax: 11,
+	carR: 1.35,
+	wallR: 1.25,
+	// радиусы столкновений: машина-машина, машина-препятствие
+	carBounce: .72,
+	wallBounce: 1.45,
+	nitroBurn: 2.2,
+	nitroFill: 10,
+	nitroWait: .6,
+	nitroMin: .15,
+	// секунды; минимум бака для включения
+	padTime: .95,
+	slickTime: .55,
+	flatTime: 1.25,
+	flatStop: 14,
+	popUp: 9,
+	safeAfterFlat: 2.2,
+	safeAfterRescue: 1.5,
+	stepUp: .62,
+	nose: .95,
+	playerStuck: 1.6,
+	// выше этой ступеньки — стенка; вынос носа машины; автовозврат застрявшего игрока
+	rescueDrop: 7,
+	cutDist: 16,
+	cutTime: .7,
+	stuckTime: 2,
+	fallY: -26,
+	voidY: -70
+};
+var AI = {
+	skill: [
+		.945,
+		.92,
+		.895,
+		.87,
+		.845
+	],
+	// соперники от сильного к слабому
+	lookBase: 5.5,
+	lookSpeed: .27,
+	steerGain: 3.2,
+	latAcc: 2,
+	brakeAcc: 26,
+	// скорость в повороте = 2.0 / кривизна; торможение заранее
+	minCorner: 9,
+	lost: 3.5,
+	// даже в самом остром углу не ползём; столько секунд без продвижения — вернуть на трассу
+	aheadGap: 110,
+	aheadSlow: .17,
+	behindGap: 90,
+	behindFast: .07
+};
+// подстройка под игрока
+var SAMPLE = 1.05;
+// расстояние между точками трассы
+var clamp = (v, a, b) => v < a ? a : v > b ? b : v;
+var lerp = (a, b, t) => a + (b - a) * t;
+var ease = (rate, dt) => 1 - Math.exp(-dt * rate);
+var wrapA = (a) => Math.atan2(Math.sin(a), Math.cos(a));
+// ===================== ТРАССА =====================
+// pts: точки осевой линии замкнутой трассы [[x,z],...] ПО ХОДУ движения. half: половина ширины дороги.
+function trackFromPoints(pts, half, ramps = [], gates = []) {
+	const n = pts.length, cum = [0];
+	for (let i = 0; i < n; i++) {
+		const a = pts[i], b = pts[(i + 1) % n];
+		cum.push(cum[i] + Math.hypot(b[0] - a[0], b[1] - a[1]));
+	}
+	const len = cum[n], N = Math.max(60, Math.round(len / SAMPLE)), out = [];
+	let k = 0;
+	for (let i = 0; i < N; i++) {
+		const d = len * i / N;
+		while (cum[k + 1] < d) k++;
+		const f = (d - cum[k]) / (cum[k + 1] - cum[k] || 1), a = pts[k], b = pts[(k + 1) % n];
+		out.push([lerp(a[0], b[0], f), lerp(a[1], b[1], f)]);
+	}
+	return trackFromSamples(out, half, ramps, gates);
+}
+// ramps: [{i, len, h, w}] — номер точки, где начинается трамплин, длина, высота, половина ширины
+// gates: [{i, lat}] — узкие ворота, через которые соперники должны ехать точно
+function trackFromSamples(p, half, ramps = [], gates = []) {
+	const N = p.length, S = [];
+	let len = 0;
+	for (let i = 0; i < N; i++) {
+		const a = p[(i + N - 1) % N], b = p[(i + 1) % N], dx = b[0] - a[0], dz = b[1] - a[1], l = Math.hypot(dx, dz);
+		len += l / 2;
+		S.push({
+			x: p[i][0],
+			z: p[i][1],
+			tx: dx / l,
+			tz: dz / l,
+			nx: dz / l,
+			nz: -dx / l,
+			h: Math.atan2(dx, dz)
+		});
+		// t — вперёд, n — ВЛЕВО, h — курс
+	}
+	const ds = len / N, line = new Float32Array(N), prof = new Float32Array(N);
+	const Q = (i) => {
+		const k = (i + N) % N, s = S[k];
+		return [s.x + s.nx * line[k], s.z + s.nz * line[k]];
+	};
+	// Гоночная линия: каждая точка тянется к середине между соседями и срезает повороты
+	const gateAt = (i) => gates.find((q) => {
+		const d = Math.abs(i - q.i);
+		return Math.min(d, N - d) < 9;
+	});
+	for (let r = 0; r < 260; r++) for (let i = 0; i < N; i++) {
+		const a = Q(i - 7), b = Q(i + 7), s = S[i], mx = (a[0] + b[0]) / 2 - s.x, mz = (a[1] + b[1]) / 2 - s.z;
+		const lim = ramps.some((q) => Math.abs(i - q.i - 4) < 16) ? .6 : half * .6;
+		// на трамплин заезжать ровно
+		const gate = gateAt(i);
+		line[i] = lerp(line[i], gate ? gate.lat : clamp(mx * s.nx + mz * s.nz, -lim, lim), .5);
+	}
+	// Допустимая скорость в каждой точке, с торможением заранее
+	for (let i = 0; i < N; i++) {
+		const a = Q(i - 5), b = Q(i), c = Q(i + 5);
+		const k = Math.abs(wrapA(Math.atan2(c[0] - b[0], c[1] - b[1]) - Math.atan2(b[0] - a[0], b[1] - a[1]))) / (Math.hypot(c[0] - a[0], c[1] - a[1]) / 2);
+		prof[i] = clamp(AI.latAcc / (k + 1e-4), AI.minCorner, P.top);
+	}
+	for (let i = 2 * N; i > 0; i--) {
+		const k = i % N;
+		prof[k] = Math.min(prof[k], Math.sqrt(prof[(k + 1) % N] ** 2 + 2 * AI.brakeAcc * ds));
+	}
+	return {
+		S,
+		N,
+		ds,
+		half,
+		ramps,
+		gates,
+		line,
+		prof
+	};
+}
+var pointOn = (tr, i, lat) => {
+	const s = tr.S[(i % tr.N + tr.N) % tr.N];
+	return [s.x + s.nx * lat, s.z + s.nz * lat];
+};
+// Высота трамплина в точке. Трамплин идёт вдоль трассы, а не по прямой. idx — где на трассе машина:
+// если это чужой трамплин (трассы пересеклись), у него пологие бока, и машина перепрыгивает, а не бьётся в стенку
+function rampHeight(tr, x, z, idx = -1) {
+	const { S, N, ds } = tr;
+	let h = 0;
+	for (const q of tr.ramps) {
+		const n = Math.ceil(q.len / ds);
+		let b = 0, d = 1e9;
+		for (let k = 0; k <= n; k++) {
+			const p = S[(q.i + k) % N], e = (p.x - x) ** 2 + (p.z - z) ** 2;
+			if (e < d) {
+				d = e;
+				b = k;
+			}
+		}
+		if (d > (q.w + q.h * 2 + 6) ** 2) continue;
+		const r = S[(q.i + b) % N], dx = x - r.x, dz = z - r.z, u = b * ds + dx * r.tx + dz * r.tz, l = Math.abs(dx * r.nx + dz * r.nz);
+		const side = Math.max(3.4, q.h * 1.9), foreign = idx >= 0 && (idx - q.i + 3 + N) % N > n + 4 + Math.ceil(side / ds);
+		if (u > 0 && u < q.len && l < q.w) h = Math.max(h, q.h * u / q.len);
+		else if (foreign && u > 0) h = Math.max(h, q.h * Math.min(1, u / q.len) * (1 - Math.max(l - q.w, u - q.len, 0) / side));
+	}
+	return h;
+}
+// ===================== МИР И МАШИНА =====================
+function createWorld(track, o = {}) {
+	return {
+		track,
+		cars: [],
+		player: null,
+		input: {
+			left: false,
+			right: false,
+			gas: false,
+			brake: false,
+			drift: false,
+			nitro: false
+		},
+		groundY: (x, z, idx) => rampHeight(track, x, z, idx),
+		// высота земли; за краем мира верни P.voidY, и машина упадёт
+		colliders: [],
+		// круглые препятствия {x, z, r}
+		pads: [],
+		slicks: [],
+		puddles: [],
+		// ускорители {i, lat}, скользкие пятна {i, lat, r}, лужи {i, r, hit(car)}
+		hazard: null,
+		// опасное место, которое ИИ объезжает: {i, lat}
+		emit: (name, car, value) => {},
+		// события для звука, частиц и тряски камеры
+		...o
+	};
+}
+function createCar(w, slot, isPlayer) {
+	const c = {
+		slot,
+		isPlayer,
+		x: 0,
+		y: 0,
+		z: 0,
+		h: 0,
+		vx: 0,
+		vy: 0,
+		vz: 0,
+		// позиция, курс, скорость
+		v: 0,
+		slip: 0,
+		yaw: 0,
+		steer: 0,
+		steerT: 0,
+		gas: 0,
+		brake: 0,
+		drift: false,
+		want: false,
+		nitro: isPlayer ? 1 : .35 + Math.random() * .6,
+		nos: false,
+		nosT: 0,
+		boost: 0,
+		slick: 0,
+		wet: false,
+		deck: false,
+		flat: 0,
+		safe: 0,
+		lift: 0,
+		air: 0,
+		// таймеры в секундах
+		idx: 0,
+		prog: 0,
+		best: 0,
+		lat: 0,
+		dist: 0,
+		away: 0,
+		stuck: 0,
+		finished: false,
+		bias: 0,
+		biasT: 0,
+		dodge: false,
+		skill: isPlayer ? 1 : AI.skill[slot % AI.skill.length],
+		sq: 0,
+		sqv: 0,
+		pitch: 0,
+		roll: 0,
+		spin: 0
+	};
+	// только для анимации кузова
+	// Сетка старта: змейкой за линией (точка 0 трассы), игрок последний
+	const t = w.track, back = Math.round((5 + slot * 3.6) / t.ds);
+	c.idx = (t.N - back) % t.N;
+	c.prog = c.best = -back;
+	c.lat = slot % 2 ? -2.3 : 2.3;
+	[c.x, c.z] = pointOn(t, c.idx, c.lat);
+	c.h = t.S[c.idx].h;
+	w.cars.push(c);
+	if (isPlayer) w.player = c;
+	return c;
+}
+// В момент старта: игроку, который уже держит газ, c.boost = 0.5; соперникам c.boost = 0.25
+function locate(w, c) {
+	// где машина на трассе
+	const { S, N } = w.track;
+	let b = c.idx, d = 1e9;
+	for (let k = -9; k <= 9; k++) {
+		const i = (c.idx + k + N) % N, q = (S[i].x - c.x) ** 2 + (S[i].z - c.z) ** 2;
+		if (q < d) {
+			d = q;
+			b = i;
+		}
+	}
+	let di = b - c.idx;
+	if (di > N / 2) di -= N;
+	if (di < -N / 2) di += N;
+	c.idx = b;
+	c.prog += di;
+	const s = S[b];
+	c.lat = (c.x - s.x) * s.nx + (c.z - s.z) * s.nz;
+	c.dist = Math.sqrt(d);
+}
+function rescue(w, c, auto = false) {
+	// вернуть на трассу: роняем сверху
+	const N = w.track.N;
+	// Второй раз подряд застрял там же — ставим чуть дальше, чтобы не ронять в ту же ловушку
+	if (auto) {
+		c.again = c.best < (c.savedAt ?? -1e9) + 6 ? (c.again || 0) + 1 : 0;
+		c.savedAt = c.best;
+	}
+	let to = (c.idx + (auto ? c.again * 9 : 0)) % N;
+	if (w.dropAt) to = w.dropAt(to);
+	// не на препятствие, а чуть раньше него
+	let di = to - c.idx;
+	if (di > N / 2) di -= N;
+	if (di < -N / 2) di += N;
+	c.idx = to;
+	c.prog += di;
+	const s = w.track.S[c.idx];
+	c.x = s.x;
+	c.z = s.z;
+	c.h = s.h;
+	c.y = P.rescueDrop;
+	c.vx = c.vy = c.vz = 0;
+	c.boost = c.stuck = c.away = c.flat = 0;
+	c.safe = P.safeAfterRescue;
+	w.emit("rescue", c);
+}
+function squash(w, c) {
+	// машину расплющило (удар сверху)
+	if (c.safe > 0 || c.y >= 3) return;
+	c.flat = P.flatTime;
+	c.boost = 0;
+	c.nos = false;
+	c.vx = c.vz = 0;
+	w.emit("squash", c);
+}
+function slam(w, x, z, R = 5) {
+	// удар по дороге: внутри R плющит, рядом подбрасывает
+	for (const c of w.cars) {
+		const d = Math.hypot(c.x - x, c.z - z);
+		if (d < R && c.y < 3 && c.safe <= 0) squash(w, c);
+		else if (d < 15) {
+			c.vy = Math.max(c.vy, 5 * (1 - d / 15));
+			c.y += .15;
+		}
+	}
+}
+// ===================== УПРАВЛЕНИЕ =====================
+function playerDrive(w, c) {
+	const k = w.input;
+	c.brake = k.brake ? 1 : 0;
+	c.gas = k.gas && !k.brake ? 1 : 0;
+	c.steerT = (k.left ? 1 : 0) - (k.right ? 1 : 0);
+	c.drift = !!k.drift;
+	c.want = !!k.nitro;
+}
+function aiDrive(w, c, dt) {
+	const t = w.track, N = t.N, me = w.player || c, i = (c.idx + Math.round((AI.lookBase + c.v * AI.lookSpeed) / t.ds)) % N;
+	c.biasT *= Math.exp(-dt * .5);
+	for (const o of w.cars) if (o !== c) {
+		// обгон: сместиться вбок от того, кто впереди
+		const g = o.prog - c.prog;
+		if (g > 0 && g * t.ds < 9 && c.v > o.v - 2 && Math.abs(o.lat - c.lat) < 2.4) c.biasT += (c.lat > o.lat ? 1 : -1) * dt * 9;
+	}
+	if (w.hazard && c.dodge && (w.hazard.i - c.idx + N) % N * t.ds < 24) c.biasT = w.hazard.lat > 0 ? -6 : 6;
+	c.bias = lerp(c.bias, clamp(c.biasT, -6, 6), ease(4, dt));
+	const nearRamp = t.ramps.some((q) => (q.i - c.idx + N) % N < 14), nearGate = t.gates.some((q) => (q.i + 3 - c.idx + N) % N < 24), side = t.half * 8 / 11;
+	const [tx, tz] = pointOn(t, i, clamp(t.line[i] + (nearGate ? c.bias * .08 : nearRamp ? c.bias * .3 : c.bias), -side, side));
+	c.steerT = clamp(wrapA(Math.atan2(tx - c.x, tz - c.z) - c.h) * AI.steerGain, -1, 1);
+	const gap = (c.prog - me.prog) * t.ds;
+	// > 0: соперник впереди игрока
+	const rub = me.finished ? 1 : gap > 0 ? 1 - clamp(gap / AI.aheadGap, 0, 1) * AI.aheadSlow : 1 + clamp(-gap / AI.behindGap, 0, 1) * AI.behindFast;
+	const vt = t.prof[(c.idx + 3) % N] * c.skill * rub * (c.isPlayer ? .95 : 1);
+	c.gas = c.v < vt ? 1 : 0;
+	c.brake = c.v > vt + 3 && c.boost <= 0 ? .7 : 0;
+	c.drift = false;
+	let clear = true;
+	for (let q = 2; q < 40; q += 4) if (t.prof[(c.idx + q) % N] < P.top - 1) clear = false;
+	// нитро на прямых
+	c.want = c.nos ? c.nitro > .35 && t.prof[(c.idx + 12) % N] > P.top - 4 : clear && c.nitro >= 1 && !c.finished && gap < 45 && Math.random() < dt * .8;
+}
+function stepNitro(w, c, dt) {
+	const was = c.nos;
+	c.nos = c.want && !c.finished && c.nitro > (was ? 0 : P.nitroMin) && c.flat <= 0 && !c.brake;
+	if (c.nos) {
+		c.nitro = Math.max(0, c.nitro - dt / P.nitroBurn);
+		c.nosT = P.nitroWait;
+		c.boost = Math.max(c.boost, .07);
+		if (!was) w.emit("nitro", c);
+	} else if ((c.nosT -= dt) < 0) c.nitro = Math.min(1, c.nitro + dt / P.nitroFill);
+}
+// ===================== ФИЗИКА ОДНОЙ МАШИНЫ, ОДИН ШАГ =====================
+function stepCar(w, c, dt) {
+	const sin = Math.sin(c.h), cos = Math.cos(c.h);
+	let f = c.vx * sin + c.vz * cos, r = c.vx * cos - c.vz * sin;
+	// скорость вперёд и вбок (влево)
+	c.v = f;
+	const flying = c.y > w.groundY(c.x, c.z, c.idx) + .12, off = !c.deck && Math.abs(c.lat) > w.track.half + P.offMargin;
+	// deck: стоит на подносе, он шире дороги
+	for (const k of [
+		"boost",
+		"slick",
+		"safe"
+	]) if (c[k] > 0) c[k] -= dt;
+	c.steer = lerp(c.steer, c.steerT, ease(P.steerEase, dt));
+	if (c.flat > 0) {
+		// расплющена: стоит, потом выпрыгивает
+		c.flat -= dt;
+		c.vx *= Math.exp(-dt * P.flatStop);
+		c.vz *= Math.exp(-dt * P.flatStop);
+		if (c.flat <= 0) {
+			c.vy = P.popUp;
+			c.y += .15;
+			c.safe = P.safeAfterFlat;
+			c.sqv = 9;
+			w.emit("pop", c);
+		}
+	} else if (!flying) {
+		const B = c.boost > 0;
+		let top = P.top * (B ? P.boostTop : 1);
+		const acc = B ? P.boostAcc : P.acc;
+		if (off) top *= B ? P.offTopBoost : P.offTop;
+		if (c.wet) top *= P.wetTop;
+		if (c.gas || B) f += acc * (1 - f / top) * dt * (f > top ? P.overTop : 1);
+		else f *= Math.exp(-dt * P.coast);
+		if (c.brake) f = f > .5 ? f - P.brake * dt * c.brake : Math.max(f - P.reverseAcc * dt, -P.reverseTop);
+		const slide = c.drift && Math.abs(f) > P.driftMin, ice = c.slick > 0;
+		const rate = (slide ? P.turnDrift : P.turn) * clamp(Math.abs(f) / P.turnFullAt, 0, 1) * Math.sign(f || 1) / (1 + Math.abs(f) / P.turnFade);
+		c.yaw = lerp(c.yaw, c.steer * rate, ease(ice ? P.yawEaseIce : P.yawEase, dt));
+		const sp0 = Math.hypot(f, r);
+		r *= Math.exp(-dt * (ice ? P.gripIce : slide ? P.gripDrift : P.grip));
+		if (slide && f > 0) f = Math.sqrt(Math.max(0, sp0 * sp0 - r * r)) * (1 - P.driftLoss * dt);
+		// занос почти не съедает скорость и НЕ даёт ускорения
+	}
+	if (!flying) c.h = wrapA(c.h + c.yaw * dt);
+	// в воздухе курс не меняется
+	c.slip = Math.abs(r);
+	if (!flying || c.flat > 0) {
+		c.vx = f * sin + r * cos;
+		c.vz = f * cos - r * sin;
+		// именно старые sin/cos, до поворота
+		if (c.slick <= 0 && !c.drift) {
+			// вектор скорости доворачивает к носу
+			const s2 = Math.sin(c.h), c2 = Math.cos(c.h), nf = c.vx * s2 + c.vz * c2, k = ease(P.align, dt), sp = Math.hypot(c.vx, c.vz) * Math.sign(nf || 1);
+			c.vx = lerp(c.vx, s2 * sp, k);
+			c.vz = lerp(c.vz, c2 * sp, k);
+		}
+	}
+	const px = c.x, pz = c.z;
+	c.x += c.vx * dt;
+	c.z += c.vz * dt;
+	hitStep(w, c, px, pz, dt);
+	// Вертикаль: земля, трамплин, полёт, падение
+	const g = w.groundY(c.x, c.z, c.idx);
+	if (c.y <= g + .12 && g > -10 && c.vy <= .01) {
+		const up = (g - c.y) / dt;
+		c.lift = up > 0 && c.y > .01 && g - c.y < .15 ? Math.min(up, P.liftMax) : 0;
+		c.y = g;
+		c.vy = 0;
+	} else {
+		if (c.lift > 2) {
+			c.vy = c.lift * P.jump;
+			c.lift = 0;
+			w.emit("jump", c);
+		}
+		// сорвались с трамплина
+		c.vy -= P.gravity * dt;
+		c.y += c.vy * dt;
+		c.air += dt;
+		if (c.y <= g && c.y > -4) {
+			const hit = -c.vy;
+			c.y = g;
+			c.vy = 0;
+			if (c.air > .2) {
+				c.sqv -= hit * .45;
+				w.emit("land", c, hit);
+			}
+			c.air = 0;
+		}
+	}
+	if (c.y < P.fallY) rescue(w, c);
+	locate(w, c);
+	c.away = c.dist > P.cutDist ? c.away + dt : 0;
+	if (c.away > P.cutTime && c.y > -1) {
+		rescue(w, c, true);
+		w.emit("cut", c);
+	}
+	// Ускорители, скользкое, лужи
+	c.wet = false;
+	if (c.y - g + rampHeight(w.track, c.x, c.z, c.idx) < .4) {
+		// высота над полотном дороги: на горке всё работает, над трамплином и в прыжке — нет
+		const t = w.track, near = (i) => {
+			const d = Math.abs(c.idx - i);
+			return Math.min(d, t.N - d) * t.ds;
+		};
+		for (const q of w.pads) if (near(q.i) < 2.7 && Math.abs(c.lat - q.lat) < 2.9 && c.boost < .7) {
+			c.boost = P.padTime;
+			w.emit("pad", c);
+		}
+		for (const q of w.slicks) if (near(q.i) < q.r && Math.abs(c.lat - q.lat) < q.r) {
+			if (c.slick <= 0 && c.v > 6) w.emit("slick", c);
+			c.slick = P.slickTime;
+		}
+		for (const q of w.puddles) if (near(q.i) < q.r + 2 && q.hit(c)) c.wet = c.boost <= 0;
+		// лужу можно объехать; на ускорении она не тормозит
+	}
+}
+// Отвесная стенка (бок трамплина, край книги): машина упирается и скользит вдоль, внутрь не попадает
+function hitStep(w, c, px, pz, dt) {
+	const sp = Math.hypot(c.vx, c.vz);
+	if (sp < .001) return;
+	const wall = (x, z) => w.groundY(x, z, c.idx) - c.y > P.stepUp;
+	if (wall(px, pz)) {
+		c.y = w.groundY(px, pz, c.idx);
+		c.vy = 0;
+		return;
+	}
+	// уже внутри — поднять наверх, а не держать
+	let nx = 0, nz = 0;
+	// щупаем всё вокруг машины: и нос, и бока
+	for (let k = 0; k < 12; k++) {
+		const a = k * Math.PI / 6, dx = Math.sin(a), dz = Math.cos(a);
+		if (wall(c.x + dx * P.nose, c.z + dz * P.nose)) {
+			nx -= dx;
+			nz -= dz;
+		}
+	}
+	const l = Math.hypot(nx, nz), inside = wall(c.x, c.z);
+	if (l < .001 && !inside) return;
+	if (l < .001) {
+		nx = -c.vx / sp;
+		nz = -c.vz / sp;
+	} else {
+		nx /= l;
+		nz /= l;
+	}
+	const v = c.vx * nx + c.vz * nz;
+	if (v < 0) {
+		c.vx -= nx * v * 1.3;
+		c.vz -= nz * v * 1.3;
+		if (v < -5) w.emit("wall", c, -v);
+	}
+	if (inside) {
+		c.x = px + c.vx * dt;
+		c.z = pz + c.vz * dt;
+		if (wall(c.x, c.z)) {
+			c.x = px;
+			c.z = pz;
+		}
+	}
+	const ox = c.x + nx * .05, oz = c.z + nz * .05;
+	// и мягко отодвигаем, чтобы не тереться о край
+	if (!wall(ox, oz)) {
+		c.x = ox;
+		c.z = oz;
+	}
+}
+// ===================== СТОЛКНОВЕНИЯ =====================
+function hitCircle(w, c, x, z, r) {
+	const dx = c.x - x, dz = c.z - z, d = Math.hypot(dx, dz) || .01, R = r + P.wallR;
+	if (d >= R) return;
+	const nx = dx / d, nz = dz / d;
+	c.x = x + nx * R;
+	c.z = z + nz * R;
+	const v = c.vx * nx + c.vz * nz;
+	if (v < 0) {
+		c.vx -= nx * v * P.wallBounce;
+		c.vz -= nz * v * P.wallBounce;
+		if (v < -5) w.emit("wall", c, -v);
+	}
+}
+function collide(w) {
+	const A = w.cars, D = P.carR * 2;
+	for (let i = 0; i < A.length; i++) for (let j = i + 1; j < A.length; j++) {
+		const a = A[i], b = A[j];
+		if (Math.abs(a.y - b.y) > 1.6) continue;
+		const dx = b.x - a.x, dz = b.z - a.z, d = Math.hypot(dx, dz) || .01;
+		if (d > D) continue;
+		const nx = dx / d, nz = dz / d, ma = a.flat > 0 ? 0 : 1, mb = b.flat > 0 ? 0 : 1, p = (D - d) / (ma + mb || 1);
+		// расплющенная не сдвигается
+		a.x -= nx * p * ma;
+		a.z -= nz * p * ma;
+		b.x += nx * p * mb;
+		b.z += nz * p * mb;
+		const rel = (a.vx - b.vx) * nx + (a.vz - b.vz) * nz;
+		if (rel > 0) {
+			const k = rel * P.carBounce;
+			a.vx -= nx * k;
+			a.vz -= nz * k;
+			b.vx += nx * k;
+			b.vz += nz * k;
+			if (rel > 4) w.emit("bump", a, rel);
+		}
+	}
+	for (const c of A) if (c.y <= 6 && c.y >= -1) {
+		for (const o of w.colliders) if (o.top === void 0 || c.y < o.top) hitCircle(w, c, o.x, o.z, o.r);
+	}
+}
+// ===================== ОДИН ШАГ ВСЕГО МИРА =====================
+function stepWorld(w, dt = STEP) {
+	for (const c of w.cars) {
+		if (c.isPlayer && !c.finished) playerDrive(w, c);
+		else aiDrive(w, c, dt);
+		stepNitro(w, c, dt);
+		if (c.finished) c.boost = 0;
+		stepCar(w, c, dt);
+		if (w.touch) w.touch(c, dt);
+		if (Math.hypot(c.x - c.stuckX, c.z - c.stuckZ) < 1 && c.flat <= 0 && (!c.isPlayer || c.finished || c.gas || c.brake)) c.stuck += dt;
+		else {
+			// по пройденному пути: колёса могут крутиться и на месте
+			c.stuck = 0;
+			c.stuckX = c.x;
+			c.stuckZ = c.z;
+		}
+		if (c.stuck > (c.isPlayer ? P.playerStuck : P.stuckTime)) rescue(w, c, true);
+		// игрока возвращаем, только если он жмёт газ или тормоз и не едет
+		c.idle = c.prog > c.best || c.flat > 0 ? 0 : (c.idle || 0) + dt;
+		if (!c.isPlayer && !c.finished && c.idle > AI.lost) {
+			c.idle = 0;
+			rescue(w, c, true);
+		}
+		// соперник заблудился: вылетел и кружит
+		if (c.prog > c.best) {
+			const a = Math.floor(c.best / w.track.N), b = Math.floor(c.prog / w.track.N);
+			c.best = c.prog;
+			if (b > a && !c.finished) w.emit("lap", c, b);
+		}
+		// b = пройдено кругов
+	}
+	collide(w);
+}
+var _acc = 0;
+function resetAccumulator() {
+	_acc = 0;
+}
+function update(w, frameDt) {
+	_acc += Math.min(frameDt, .05);
+	while (_acc >= STEP) {
+		stepWorld(w, STEP);
+		_acc -= STEP;
+	}
+}
+// вызывать раз в кадр
+// ===================== АНИМАЦИЯ КУЗОВА (раз в кадр, на физику не влияет) =====================
+// Модель смотрит в +z. Возвращает то, что надо присвоить мешам.
+function animateBody(w, c, dt, time) {
+	c.sqv += (-c.sq * 260 - c.sqv * 13) * dt;
+	c.sq = clamp(c.sq + c.sqv * dt, -.45, .5);
+	// пружина: сжался при посадке, распрямился
+	const fl = c.flat > 0 ? clamp((P.flatTime - c.flat) * 14, 0, 1) : 0;
+	const inAir = c.vy ? clamp(-c.vy * .022, -.3, .35) : 0;
+	c.pitch = lerp(c.pitch, inAir - (c.boost > 0 ? .07 : 0) + (c.brake ? .06 : 0), ease(12, dt));
+	c.roll = lerp(c.roll, c.yaw * .055 * clamp(c.v / 20, 0, 1.3), ease(9, dt));
+	c.spin += c.v * dt / .5;
+	// 0.5 — радиус колеса
+	return {
+		x: c.x,
+		y: c.y,
+		z: c.z,
+		rotY: c.h,
+		// корень машины
+		scaleY: lerp(1 + c.sq, .16, fl),
+		scaleXZ: lerp(1 - c.sq * .4, 1.45, fl),
+		pitchX: c.pitch,
+		rollZ: c.roll,
+		// наклон кузова внутри корня: в повороте кренится наружу
+		wheelSpinX: c.spin,
+		frontWheelY: c.steer * .42,
+		visible: !(c.safe > 0 && c.flat <= 0) || Math.sin(time * 40) > -.4,
+		// мигает, пока неуязвима
+		skid: c.y < .4 && c.flat <= 0 && (c.slip > 4.5 || c.boost > 0 && c.v > 12),
+		// рисовать следы шин
+		flame: c.nos
+	};
+	// пламя из выхлопа
+}
+// ===================== САМОПРОВЕРКА =====================
+// Замеры на пустой бесконечной площадке. Сравни с таблицей в разделе 5.
+function selfTest() {
+	const base = trackFromSamples([...Array(400)].map((_, i) => {
+		const a = -i / 400 * Math.PI * 2;
+		return [Math.cos(a) * 3e3, Math.sin(a) * 3e3];
+	}), 1e6), out = {};
+	const mk = (o) => {
+		const w = createWorld(base, o), c = createCar(w, 0, true);
+		w.track = { ...base };
+		Object.assign(c, {
+			x: 0,
+			z: 0,
+			h: 0,
+			lat: 0
+		});
+		P.cutDist = 1e9;
+		return [w, c];
+	};
+	const run = (w, sec, keys = {}) => {
+		Object.assign(w.input, {
+			left: false,
+			right: false,
+			gas: false,
+			brake: false,
+			drift: false,
+			nitro: false
+		}, keys);
+		for (let i = 0, n = Math.round(sec / STEP); i < n; i++) stepWorld(w);
+	};
+	const cut = P.cutDist;
+	let w, c;
+	const speed = () => Math.hypot(c.vx, c.vz);
+	[w, c] = mk();
+	run(w, 1, { gas: true });
+	out.gas1s = speed();
+	run(w, 1, { gas: true });
+	out.gas2s = speed();
+	out.dist2s = c.z;
+	run(w, 3, { gas: true });
+	out.gas5s = speed();
+	const z0 = c.z;
+	let t = 0;
+	while (speed() > .6 && t < 5) {
+		run(w, STEP, { brake: true });
+		t += STEP;
+	}
+	out.brakeTime = t;
+	out.brakeDist = c.z - z0;
+	run(w, 1.5, { brake: true });
+	out.reverse = -c.vz;
+	[w, c] = mk();
+	c.vz = 30;
+	run(w, 1);
+	out.coast1s = speed();
+	[w, c] = mk();
+	c.vz = 30;
+	run(w, 1, {
+		gas: true,
+		left: true
+	});
+	out.turnDeg1s = c.h * 57.2958;
+	out.turnSpeed1s = speed();
+	out.turnSlip = c.slip;
+	[w, c] = mk();
+	c.vz = 30;
+	run(w, 1, {
+		gas: true,
+		left: true,
+		drift: true
+	});
+	out.driftDeg1s = (c.h < 0 ? c.h + Math.PI * 2 : c.h) * 57.2958;
+	out.driftSpeed1s = speed();
+	out.driftSlip = c.slip;
+	const before = speed();
+	run(w, .1, { gas: true });
+	out.driftReleaseGain = speed() - before;
+	[w, c] = mk();
+	c.vz = 30;
+	run(w, 1, {
+		gas: true,
+		nitro: true
+	});
+	out.nitro1s = speed();
+	t = 1;
+	while (c.nos && t < 5) {
+		run(w, STEP, {
+			gas: true,
+			nitro: true
+		});
+		t += STEP;
+	}
+	out.nitroEmpty = t;
+	run(w, 1, { gas: true });
+	out.nitroAfter1s = speed();
+	[w, c] = mk();
+	c.lat = 0;
+	w.track.half = -5;
+	run(w, 4, { gas: true });
+	out.offroadTop = speed();
+	[w, c] = mk({ groundY: (x, z) => z > 20 && z < 28 ? 2.1 * (z - 20) / 8 : 0 });
+	c.vz = 30;
+	let air = 0, peak = 0, za = 0, zb = 0;
+	for (let i = 0; i < 360; i++) {
+		run(w, STEP, { gas: true });
+		peak = Math.max(peak, c.y);
+		if (c.z >= 28 && c.y > 0) {
+			if (!za) za = c.z;
+			air += STEP;
+			zb = c.z;
+		}
+	}
+	out.jumpAir = air;
+	out.jumpPeak = peak;
+	out.jumpDist = zb - za;
+	P.cutDist = cut;
+	for (const k in out) out[k] = Math.round(out[k] * 100) / 100;
+	return out;
+}
+
+// ════════════════════════════════════════════════════════════════════════════
+//  textures.js — КАРТИНКИ: дерево, асфальт, шашечки — всё нарисовано кодом, без файлов
+// ════════════════════════════════════════════════════════════════════════════
+function makeCanvas(w, h) {
+	const c = document.createElement("canvas");
+	c.width = w;
+	c.height = h;
+	return {
+		c,
+		ctx: c.getContext("2d")
+	};
+}
+function finalizeTexture(canvas, { repeatX = 1, repeatY = 1, srgb = true, wrap = THREE.RepeatWrapping } = {}) {
+	const tex = new THREE.CanvasTexture(canvas);
+	tex.wrapS = wrap;
+	tex.wrapT = wrap;
+	tex.repeat.set(repeatX, repeatY);
+	tex.anisotropy = 16;
+	tex.generateMipmaps = true;
+	tex.minFilter = THREE.LinearMipmapLinearFilter;
+	tex.magFilter = THREE.LinearFilter;
+	if (srgb) tex.colorSpace = THREE.SRGBColorSpace;
+	tex.needsUpdate = true;
+	return tex;
+}
+var DISPLAY_FONT = "\"Segoe UI Black\", \"Arial Black\", \"Trebuchet MS\", sans-serif";
+// Seeded tiny PRNG for deterministic handcrafted grain
+function mulberry32(seed) {
+	return () => {
+		let t = seed += 0x6d2b79f5;
+		t = Math.imul(t ^ t >>> 15, t | 1);
+		t ^= t + Math.imul(t ^ t >>> 7, t | 61);
+		return ((t ^ t >>> 14) >>> 0) / 4294967296;
+	};
+}
+function createCheckeredTexture() {
+	const { c, ctx } = makeCanvas(256, 64);
+	const sq = 16;
+	for (let y = 0; y < 64; y += sq) for (let x = 0; x < 256; x += sq) {
+		ctx.fillStyle = ((x / sq | 0) + (y / sq | 0)) % 2 === 0 ? "#26201c" : "#fff8ea";
+		ctx.fillRect(x, y, sq, sq);
+	}
+	return finalizeTexture(c, {
+		repeatX: 1,
+		repeatY: 1,
+		srgb: true,
+		wrap: THREE.ClampToEdgeWrapping
+	});
+}
+// Vertical UV layout matching track ribbon: U across width (0..1), V along travel direction (0->1 = forward!).
+// In Canvas, top (y=0) maps to V=1 (forward direction along spline!).
+// Subtle wood grain along ramp length
+// Ruler tick marks cleanly down left & right sides
+// Bold launch chevrons pointing UP (toward smaller canvas y = V=1 = forward toward the jump!)
+// Inner soft border
+// Brass divider line
+function createRoundelTexture(num, accentColor = "#2b211c") {
+	const { c, ctx } = makeCanvas(256, 256);
+	ctx.clearRect(0, 0, 256, 256);
+	ctx.fillStyle = "#fff9ec";
+	ctx.beginPath();
+	ctx.arc(128, 128, 114, 0, Math.PI * 2);
+	ctx.fill();
+	ctx.strokeStyle = accentColor;
+	ctx.lineWidth = 14;
+	ctx.stroke();
+	ctx.fillStyle = accentColor;
+	ctx.font = `900 148px ${DISPLAY_FONT}`;
+	ctx.textAlign = "center";
+	ctx.textBaseline = "middle";
+	ctx.fillText(String(num), 128, 138);
+	return finalizeTexture(c, {
+		srgb: true,
+		wrap: THREE.ClampToEdgeWrapping
+	});
+}
+function createSoftGlowTexture() {
+	const { c, ctx } = makeCanvas(128, 128);
+	const g = ctx.createRadialGradient(64, 64, 2, 64, 64, 64);
+	g.addColorStop(0, "rgba(255,255,255,1)");
+	g.addColorStop(.35, "rgba(255,255,255,0.6)");
+	g.addColorStop(1, "rgba(255,255,255,0)");
+	ctx.fillStyle = g;
+	ctx.fillRect(0, 0, 128, 128);
+	return finalizeTexture(c, {
+		srgb: true,
+		wrap: THREE.ClampToEdgeWrapping
+	});
+}
+// Warm wooden lazy-Susan wedges so rotation is INSTANTLY readable!
+// Concentric wood grain rings
+// Bold coral curved spin arrows showing clockwise/CCW push direction!
+// Brass rim ring & cream center emblem
+// Honey-oak table boards: long planks, soft grain, a few knots. One tile = 88 x 58 world units.
+function createWoodTableTextures() {
+	const W = 2048;
+	const H = 1350;
+	const rand = mulberry32(42);
+	const { c: colC, ctx: col } = makeCanvas(W, H);
+	const { c: bumpC, ctx: bump } = makeCanvas(W, H);
+	const { c: roughC, ctx: rough } = makeCanvas(W, H);
+	bump.fillStyle = "#8a8a8a";
+	bump.fillRect(0, 0, W, H);
+	rough.fillStyle = "#9a9a9a";
+	rough.fillRect(0, 0, W, H);
+	const planks = 5;
+	const ph = H / planks;
+	for (let p = 0; p < planks; p++) {
+		const y0 = p * ph;
+		const hue = 31 + (rand() - .5) * 5;
+		const sat = 56 + (rand() - .5) * 8;
+		const lit = 63 + (rand() - .5) * 7;
+		col.save();
+		bump.save();
+		col.beginPath();
+		col.rect(0, y0, W, ph);
+		col.clip();
+		bump.beginPath();
+		bump.rect(0, y0, W, ph);
+		bump.clip();
+		col.fillStyle = `hsl(${hue}, ${sat}%, ${lit}%)`;
+		col.fillRect(0, y0, W, ph);
+		// broad tonal drift along the board (tileable in x)
+		for (let i = 0; i < 9; i++) {
+			const cx = rand() * W, cy = y0 + rand() * ph, r = 160 + rand() * 260;
+			const dark = rand() > .5;
+			for (const ox of [
+				-2048,
+				0,
+				W
+			]) {
+				const g = col.createRadialGradient(cx + ox, cy, 0, cx + ox, cy, r);
+				g.addColorStop(0, dark ? "rgba(150,84,30,0.12)" : "rgba(255,226,170,0.14)");
+				g.addColorStop(1, dark ? "rgba(150,84,30,0)" : "rgba(255,226,170,0)");
+				col.fillStyle = g;
+				col.fillRect(0, y0, W, ph);
+			}
+		}
+		// cathedral grain: a family of nested waves that share one shape per board
+		const f1 = 1 + Math.floor(rand() * 2), f2 = 2 + Math.floor(rand() * 3);
+		const p1 = rand() * 7, p2 = rand() * 7;
+		const kx = rand() * W, ky = y0 + ph * (.3 + rand() * .4), hasKnot = rand() > .35;
+		const lines = 46;
+		for (let i = -2; i < 48; i++) {
+			const base = y0 + i / lines * ph + (rand() - .5) * 3;
+			const dark = rand() > .28;
+			const alpha = .06 + rand() * .13;
+			col.strokeStyle = dark ? `rgba(126, 66, 20, ${alpha})` : `rgba(255, 232, 186, ${alpha})`;
+			col.lineWidth = 1 + rand() * 3.4;
+			bump.strokeStyle = dark ? "rgba(84,84,84,0.3)" : "rgba(170,170,170,0.25)";
+			bump.lineWidth = col.lineWidth;
+			col.beginPath();
+			bump.beginPath();
+			for (let x = 0; x <= W; x += 16) {
+				const a = x / W * Math.PI * 2;
+				let y = base + Math.sin(a * f1 + p1) * 14 + Math.sin(a * f2 + p2) * 6;
+				if (hasKnot) {
+					let dx = Math.abs(x - kx);
+					dx = Math.min(dx, W - dx);
+					const push = 34 * Math.exp(-(dx * dx) / 5200) * Math.exp(-Math.pow((base - ky) / 46, 2));
+					y += (base >= ky ? 1 : -1) * push;
+				}
+				if (x === 0) {
+					col.moveTo(x, y);
+					bump.moveTo(x, y);
+				} else {
+					col.lineTo(x, y);
+					bump.lineTo(x, y);
+				}
+			}
+			col.stroke();
+			bump.stroke();
+		}
+		if (hasKnot) {
+			const a = kx / W * Math.PI * 2;
+			const kyy = ky + Math.sin(a * f1 + p1) * 14 + Math.sin(a * f2 + p2) * 6;
+			for (let r = 5; r >= 1; r--) {
+				col.fillStyle = `rgba(110, 54, 18, ${.07 + (5 - r) * .035})`;
+				col.beginPath();
+				col.ellipse(kx, kyy, r * 7, r * 3.6, 0, 0, Math.PI * 2);
+				col.fill();
+			}
+		}
+		// fine pores
+		for (let i = 0; i < 900; i++) {
+			col.fillStyle = `rgba(110,58,20,${.05 + rand() * .1})`;
+			col.fillRect(rand() * W, y0 + rand() * ph, 8 + rand() * 34, 1);
+		}
+		// board joint
+		col.fillStyle = "rgba(92, 46, 14, 0.62)";
+		col.fillRect(0, y0, W, 3);
+		col.fillStyle = "rgba(255, 238, 204, 0.4)";
+		col.fillRect(0, y0 + 3, W, 2.5);
+		col.fillStyle = "rgba(110, 58, 20, 0.16)";
+		col.fillRect(0, y0 + ph - 7, W, 7);
+		bump.fillStyle = "#202020";
+		bump.fillRect(0, y0, W, 4);
+		col.restore();
+		bump.restore();
+	}
+	return {
+		map: finalizeTexture(colC, { srgb: true }),
+		bumpMap: finalizeTexture(bumpC, { srgb: false }),
+		roughnessMap: finalizeTexture(roughC, { srgb: false })
+	};
+}
+function createGinghamTexture() {
+	const { c, ctx } = makeCanvas(512, 512);
+	ctx.fillStyle = "#fffaf0";
+	ctx.fillRect(0, 0, 512, 512);
+	ctx.fillStyle = "rgba(226, 50, 44, 0.5)";
+	for (let i = 0; i < 512; i += 128) {
+		ctx.fillRect(i, 0, 64, 512);
+		ctx.fillRect(0, i, 512, 64);
+	}
+	ctx.fillStyle = "rgba(206, 30, 30, 0.42)";
+	for (let y = 0; y < 512; y += 128) for (let x = 0; x < 512; x += 128) ctx.fillRect(x, y, 64, 64);
+	for (let i = 0; i < 512; i += 4) {
+		ctx.fillStyle = "rgba(255,255,255,0.10)";
+		ctx.fillRect(i, 0, 1.6, 512);
+		ctx.fillStyle = "rgba(120,20,20,0.05)";
+		ctx.fillRect(0, i, 512, 1.6);
+	}
+	return finalizeTexture(c, {
+		repeatX: 3,
+		repeatY: 10,
+		srgb: true
+	});
+}
+// Clean slate tarmac. Kerbs are real geometry now, so this holds only road paint.
+function createTrackSurfaceTexture() {
+	const W = 1024;
+	const H = 1024;
+	const rand = mulberry32(99);
+	const { c, ctx } = makeCanvas(W, H);
+	const { c: bumpC, ctx: bump } = makeCanvas(W, H);
+	const { c: roughC, ctx: rough } = makeCanvas(W, H);
+	ctx.fillStyle = "#4a4f61";
+	ctx.fillRect(0, 0, W, H);
+	bump.fillStyle = "#808080";
+	bump.fillRect(0, 0, W, H);
+	rough.fillStyle = "#c8c8c8";
+	rough.fillRect(0, 0, W, H);
+	for (let i = 0; i < 26e3; i++) {
+		const x = rand() * W, y = rand() * H, s = 1 + rand() * 2.4;
+		ctx.fillStyle = rand() > .55 ? `rgba(126,132,154,${.1 + rand() * .22})` : `rgba(34,36,48,${.1 + rand() * .24})`;
+		ctx.fillRect(x, y, s, s);
+		const b = 96 + Math.floor(rand() * 64);
+		bump.fillStyle = `rgb(${b},${b},${b})`;
+		bump.fillRect(x, y, s, s);
+	}
+	// two worn driving lines
+	for (const gx of [.33, .67]) {
+		const g = ctx.createLinearGradient((gx - .13) * W, 0, (gx + .13) * W, 0);
+		g.addColorStop(0, "rgba(28,30,42,0)");
+		g.addColorStop(.5, "rgba(28,30,42,0.34)");
+		g.addColorStop(1, "rgba(28,30,42,0)");
+		ctx.fillStyle = g;
+		ctx.fillRect((gx - .13) * W, 0, .26 * W, H);
+		const r = rough.createLinearGradient((gx - .13) * W, 0, (gx + .13) * W, 0);
+		r.addColorStop(0, "rgba(120,120,120,0)");
+		r.addColorStop(.5, "rgba(120,120,120,0.7)");
+		r.addColorStop(1, "rgba(120,120,120,0)");
+		rough.fillStyle = r;
+		rough.fillRect((gx - .13) * W, 0, .26 * W, H);
+	}
+	// paint: edge lines + rounded centre dashes, smoother than the tarmac
+	const paintRect = (x, y, w, h, r, color) => {
+		for (const [cx, fill] of [
+			[ctx, color],
+			[bump, "#b4b4b4"],
+			[rough, "#8c8c8c"]
+		]) {
+			cx.fillStyle = fill;
+			cx.beginPath();
+			cx.roundRect(x, y, w, h, r);
+			cx.fill();
+		}
+	};
+	paintRect(118, -20, 20, 1064, 0, "#fff6e2");
+	paintRect(886, -20, 20, 1064, 0, "#fff6e2");
+	for (let y = 64; y < H; y += 256) paintRect(W / 2 - 12, y, 24, 128, 10, "#ffe3a1");
+	return {
+		map: finalizeTexture(c, {
+			repeatX: 1,
+			repeatY: 32,
+			srgb: true
+		}),
+		bumpMap: finalizeTexture(bumpC, {
+			repeatX: 1,
+			repeatY: 32,
+			srgb: false
+		}),
+		roughnessMap: finalizeTexture(roughC, {
+			repeatX: 1,
+			repeatY: 32,
+			srgb: false
+		})
+	};
+}
+// Cream clay dipped in teal glaze, with a hand-painted racing band
+function createFloorTileTexture() {
+	const rand = mulberry32(5);
+	const { c, ctx } = makeCanvas(1024, 1024);
+	ctx.fillStyle = "#d8cbb2";
+	ctx.fillRect(0, 0, 1024, 1024);
+	for (let y = 0; y < 2; y++) for (let x = 0; x < 2; x++) {
+		const sage = (x + y) % 2 === 1;
+		const g = ctx.createLinearGradient(x * 512, y * 512, x * 512 + 512, y * 512 + 512);
+		g.addColorStop(0, sage ? "#8db9ad" : "#fbf0dc");
+		g.addColorStop(1, sage ? "#7fada1" : "#f3e4c9");
+		ctx.fillStyle = g;
+		ctx.beginPath();
+		ctx.roundRect(x * 512 + 7, y * 512 + 7, 498, 498, 16);
+		ctx.fill();
+		for (let i = 0; i < 260; i++) {
+			ctx.fillStyle = `rgba(${sage ? "60,96,88" : "170,140,96"},${rand() * .07})`;
+			ctx.beginPath();
+			ctx.arc(x * 512 + 20 + rand() * 470, y * 512 + 20 + rand() * 470, 1 + rand() * 9, 0, 7);
+			ctx.fill();
+		}
+	}
+	return finalizeTexture(c, {
+		repeatX: 14,
+		repeatY: 14,
+		srgb: true
+	});
+}
+function createRugTexture() {
+	const { c, ctx } = makeCanvas(1024, 768);
+	ctx.fillStyle = "#f6e7cb";
+	ctx.fillRect(0, 0, 1024, 768);
+	const frame = (inset, w, color) => {
+		ctx.strokeStyle = color;
+		ctx.lineWidth = w;
+		ctx.strokeRect(inset, inset, 1024 - inset * 2, 768 - inset * 2);
+	};
+	frame(26, 28, "#ef7a5e");
+	frame(60, 10, "#f2b93c");
+	frame(82, 14, "#4e93a8");
+	ctx.fillStyle = "#4e93a8";
+	for (let i = 0; i < 39; i++) for (const y of [118, 640]) {
+		const x = 118 + i * 20.2;
+		ctx.beginPath();
+		ctx.moveTo(x, y + 16);
+		ctx.lineTo(x + 10, y - 2);
+		ctx.lineTo(x + 20, y + 16);
+		ctx.closePath();
+		ctx.fill();
+	}
+	for (let x = 0; x < 1024; x += 4) {
+		ctx.fillStyle = `rgba(90,60,30,${x % 8 ? .05 : .02})`;
+		ctx.fillRect(x, 0, 2, 768);
+	}
+	return finalizeTexture(c, {
+		repeatX: 1,
+		repeatY: 1,
+		srgb: true,
+		wrap: THREE.ClampToEdgeWrapping
+	});
+}
+// Fresh morning garden seen through the kitchen window
+function createMorningWindowTexture() {
+	const rand = mulberry32(8);
+	const { c, ctx } = makeCanvas(1280, 812);
+	const g = ctx.createLinearGradient(0, 0, 0, 620);
+	g.addColorStop(0, "#6db9f2");
+	g.addColorStop(.55, "#bfe4fb");
+	g.addColorStop(1, "#fff3cf");
+	ctx.fillStyle = g;
+	ctx.fillRect(0, 0, 1280, 812);
+	const sun = ctx.createRadialGradient(250, 250, 10, 250, 250, 420);
+	sun.addColorStop(0, "rgba(255,255,240,1)");
+	sun.addColorStop(.13, "rgba(255,248,210,0.95)");
+	sun.addColorStop(.3, "rgba(255,238,180,0.35)");
+	sun.addColorStop(1, "rgba(255,236,180,0)");
+	ctx.fillStyle = sun;
+	ctx.fillRect(0, 0, 1280, 812);
+	const cloud = (x, y, s) => {
+		ctx.fillStyle = "#ffffff";
+		ctx.beginPath();
+		for (const [dx, dy, r] of [
+			[
+				0,
+				0,
+				44
+			],
+			[
+				48,
+				-18,
+				54
+			],
+			[
+				102,
+				-6,
+				46
+			],
+			[
+				150,
+				12,
+				30
+			],
+			[
+				-42,
+				14,
+				28
+			]
+		]) {
+			ctx.moveTo(x + dx * s, y + dy * s);
+			ctx.arc(x + dx * s, y + dy * s, r * s, 0, 7);
+		}
+		ctx.roundRect(x - 68 * s, y + 6 * s, 248 * s, 38 * s, 19 * s);
+		ctx.fill();
+	};
+	cloud(640, 170, 1);
+	cloud(1010, 270, .7);
+	cloud(420, 330, .5);
+	const hill = (base, amp, f, ph, color) => {
+		ctx.fillStyle = color;
+		ctx.beginPath();
+		ctx.moveTo(0, 812);
+		for (let x = 0; x <= 1280; x += 10) ctx.lineTo(x, base + Math.sin(x * f + ph) * amp + Math.sin(x * f * 2.3 + ph) * amp * .3);
+		ctx.lineTo(1280, 812);
+		ctx.closePath();
+		ctx.fill();
+	};
+	hill(520, 34, .006, .6, "#b9dcb4");
+	hill(585, 30, .0052, 2.4, "#94c98a");
+	for (let i = 0; i < 26; i++) {
+		const x = rand() * 1280, y = 590 + rand() * 46, r = 22 + rand() * 34;
+		ctx.fillStyle = [
+			"#5da75c",
+			"#6fb765",
+			"#4c9653"
+		][i % 3];
+		ctx.beginPath();
+		ctx.arc(x, y, r, 0, 7);
+		ctx.arc(x + r * .8, y + 8, r * .75, 0, 7);
+		ctx.fill();
+	}
+	hill(665, 14, .008, 1, "#7cbf68");
+	for (let i = 0; i < 90; i++) {
+		ctx.fillStyle = [
+			"#fff",
+			"#ffd23e",
+			"#ff8a78"
+		][i % 3];
+		ctx.beginPath();
+		ctx.arc(rand() * 1280, 690 + rand() * 116, 2.5 + rand() * 4, 0, 7);
+		ctx.fill();
+	}
+	return finalizeTexture(c, {
+		srgb: true,
+		wrap: THREE.ClampToEdgeWrapping
+	});
+}
+function createNapkinPaperTexture() {
+	const { c, ctx } = makeCanvas(1032, 192);
+	ctx.fillStyle = "#ef4a36";
+	ctx.fillRect(0, 0, 1032, 192);
+	const sq = 24;
+	for (const y of [0, 144]) for (let r = 0; r < 2; r++) for (let x = 0; x < 43; x++) {
+		ctx.fillStyle = (x + r) % 2 ? "#fff8ea" : "#2b211c";
+		ctx.fillRect(x * sq, y + r * sq, sq, sq);
+	}
+	ctx.fillStyle = "#fff8ea";
+	ctx.font = `900 72px ${DISPLAY_FONT}`;
+	ctx.textAlign = "center";
+	ctx.textBaseline = "middle";
+	ctx.fillText("СТАРТ / ФИНИШ", 516, 99);
+	return finalizeTexture(c, {
+		srgb: true,
+		wrap: THREE.ClampToEdgeWrapping
+	});
+}
+function createBookCoverTexture(title, bgColor, accentColor) {
+	const { c, ctx } = makeCanvas(1024, 660);
+	ctx.fillStyle = bgColor;
+	ctx.fillRect(0, 0, 1024, 660);
+	for (let i = 0; i < 1024; i += 5) {
+		ctx.fillStyle = "rgba(255,255,255,0.035)";
+		ctx.fillRect(i, 0, 2, 660);
+		ctx.fillRect(0, i, 1024, 2);
+	}
+	ctx.strokeStyle = accentColor;
+	ctx.lineWidth = 9;
+	ctx.beginPath();
+	ctx.roundRect(38, 38, 948, 584, 26);
+	ctx.stroke();
+	ctx.lineWidth = 3;
+	ctx.beginPath();
+	ctx.roundRect(58, 58, 908, 544, 16);
+	ctx.stroke();
+	// chef's hat emblem
+	ctx.fillStyle = accentColor;
+	for (const [x, y, r] of [
+		[
+			462,
+			224,
+			48
+		],
+		[
+			512,
+			196,
+			60
+		],
+		[
+			562,
+			224,
+			48
+		]
+	]) {
+		ctx.beginPath();
+		ctx.arc(x, y, r, 0, 7);
+		ctx.fill();
+	}
+	ctx.beginPath();
+	ctx.roundRect(444, 226, 136, 86, 8);
+	ctx.fill();
+	ctx.fillStyle = bgColor;
+	ctx.fillRect(444, 288, 136, 6);
+	ctx.fillStyle = accentColor;
+	ctx.font = `900 104px ${DISPLAY_FONT}`;
+	ctx.textAlign = "center";
+	ctx.textBaseline = "middle";
+	ctx.fillText(title, 512, 440, 860);
+	ctx.fillRect(362, 530, 300, 6);
+	return finalizeTexture(c, {
+		srgb: true,
+		wrap: THREE.ClampToEdgeWrapping
+	});
+}
+// rosetta: nested crema leaves with a heart at the top
+// cow spots + smiling muzzle
+// Dairy lorry: cow patches, with the name on the sides or a calf's face on the back
+function createClockTexture() {
+	const { c, ctx } = makeCanvas(512, 512);
+	ctx.fillStyle = "#fffaf0";
+	ctx.fillRect(0, 0, 512, 512);
+	ctx.translate(256, 256);
+	ctx.fillStyle = "#2b2a33";
+	ctx.lineCap = "round";
+	ctx.font = `900 58px ${DISPLAY_FONT}`;
+	ctx.textAlign = "center";
+	ctx.textBaseline = "middle";
+	for (let i = 1; i <= 12; i++) {
+		const a = i / 12 * Math.PI * 2;
+		ctx.fillText(String(i), Math.sin(a) * 196, -Math.cos(a) * 196 + 3);
+	}
+	const hand = (a, l, w, color) => {
+		ctx.strokeStyle = color;
+		ctx.lineWidth = w;
+		ctx.beginPath();
+		ctx.moveTo(0, 0);
+		ctx.lineTo(Math.sin(a) * l, -Math.cos(a) * l);
+		ctx.stroke();
+	};
+	hand((8 + 10 / 60) / 12 * Math.PI * 2, 96, 20, "#2b2a33");
+	hand(10 / 60 * Math.PI * 2, 144, 14, "#2b2a33");
+	hand(37 / 60 * Math.PI * 2, 150, 6, "#ef4a36");
+	ctx.fillStyle = "#ef4a36";
+	ctx.beginPath();
+	ctx.arc(0, 0, 17, 0, 7);
+	ctx.fill();
+	return finalizeTexture(c, {
+		srgb: true,
+		wrap: THREE.ClampToEdgeWrapping
+	});
+}
+function createPosterTexture() {
+	const { c, ctx } = makeCanvas(512, 700);
+	ctx.fillStyle = "#ffd36b";
+	ctx.fillRect(0, 0, 512, 700);
+	ctx.fillStyle = "#fffaf0";
+	ctx.beginPath();
+	for (let i = 0; i <= 80; i++) {
+		const a = i / 80 * Math.PI * 2;
+		const r = 172 + Math.sin(a * 3 + 1) * 18 + Math.sin(a * 5) * 12;
+		const x = 256 + Math.cos(a) * r, y = 290 + Math.sin(a) * r;
+		if (i) ctx.lineTo(x, y);
+		else ctx.moveTo(x, y);
+	}
+	ctx.fill();
+	ctx.fillStyle = "#ff9a1f";
+	ctx.beginPath();
+	ctx.arc(256, 280, 78, 0, 7);
+	ctx.fill();
+	ctx.fillStyle = "rgba(255,255,255,0.55)";
+	ctx.beginPath();
+	ctx.ellipse(228, 250, 24, 14, -.6, 0, 7);
+	ctx.fill();
+	ctx.fillStyle = "#e8442f";
+	ctx.font = `900 82px ${DISPLAY_FONT}`;
+	ctx.textAlign = "center";
+	ctx.fillText("ДОБРОЕ", 256, 570, 440);
+	ctx.fillText("УТРО!", 256, 650, 440);
+	return finalizeTexture(c, {
+		srgb: true,
+		wrap: THREE.ClampToEdgeWrapping
+	});
+}
+// Tabby coat. `kind`: 'head' paints a forehead "M" and cheek stripes, 'body' bands the back and flanks, 'limb' rings a leg or tail.
+// On a three.js sphere the +Z "front" sits at u = 0.25, i.e. x = 256 here.
+
+// ════════════════════════════════════════════════════════════════════════════
+//  geo.js — ФИГУРЫ: помощники, из которых лепятся все предметы
+// ════════════════════════════════════════════════════════════════════════════
+var { mergeGeometries } = THREE;
+var { RoundedBoxGeometry } = THREE;
+// ---------------------------------------------------------------------------
+// Shared modelling helpers: soft toy-like shapes instead of raw primitives,
+// plus a merge step so richer models still cost very few draw calls.
+// ---------------------------------------------------------------------------
+function add(parent, geo, mat, { p, r, s, cast = true, receive = true } = {}) {
+	const m = new THREE.Mesh(geo, mat);
+	if (p) m.position.set(p[0], p[1], p[2]);
+	if (r) m.rotation.set(r[0], r[1], r[2]);
+	if (s !== void 0) {
+		if (typeof s === "number") m.scale.setScalar(s);
+		else m.scale.set(s[0], s[1], s[2]);
+	}
+	m.castShadow = cast;
+	m.receiveShadow = receive;
+	parent.add(m);
+	return m;
+}
+var rbox = (w, h, d, r = .1, seg = 3) => new RoundedBoxGeometry(w, h, d, seg, Math.min(r, w / 2, h / 2, d / 2));
+// Smooth surface of revolution. Profile goes: bottom centre -> outside -> top centre.
+function lathe(profile, segs = 48, smooth = true) {
+	const v = profile.map(([x, y]) => new THREE.Vector2(x, y));
+	const pts = smooth ? new THREE.SplineCurve(v).getPoints(v.length * 5) : v;
+	for (const q of pts) q.x = Math.max(0, q.x);
+	return new THREE.LatheGeometry(pts, segs);
+}
+// Solid bar between two points
+function bar(parent, a, b, radius, mat, opts = {}) {
+	const va = new THREE.Vector3(...a);
+	const dir = new THREE.Vector3(...b).clone().sub(va);
+	const m = add(parent, new THREE.CapsuleGeometry(radius, dir.length(), 4, 10), mat, opts);
+	m.position.copy(va).addScaledVector(dir, .5);
+	m.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), dir.normalize());
+	return m;
+}
+// Wavy flat blob (syrup, egg white, icing puddle...) as a bevelled slab lying on XZ
+// Re-weld an extruded shape so its bevels shade softly
+// Vertex colours from a function (x, y, z, nx, ny, nz, outColor)
+// Interpolated super-ellipse hull along Z: the basis of the toy car bodies.
+var Hull = class {
+	constructor(keys) {
+		this.keys = keys;
+	}
+	at(z) {
+		const k = this.keys;
+		let i = 0;
+		while (i < k.length - 2 && z > k[i + 1].z) i++;
+		const a = k[Math.max(0, i - 1)], b = k[i], c = k[i + 1], d = k[Math.min(k.length - 1, i + 2)];
+		const t = THREE.MathUtils.clamp((z - b.z) / (c.z - b.z), 0, 1);
+		const f = (key, dflt) => {
+			const p0 = a[key] ?? dflt, p1 = b[key] ?? dflt, p2 = c[key] ?? dflt, p3 = d[key] ?? dflt;
+			// monotone-ish cubic: tangents clamped so silhouettes never overshoot
+			const s = p2 - p1;
+			let m1 = (p2 - p0) * .5, m2 = (p3 - p1) * .5;
+			if (s === 0) {
+				m1 = 0;
+				m2 = 0;
+			} else {
+				m1 = Math.sign(s) * Math.min(Math.max(0, m1 * Math.sign(s)), Math.abs(s) * 2.6);
+				m2 = Math.sign(s) * Math.min(Math.max(0, m2 * Math.sign(s)), Math.abs(s) * 2.6);
+			}
+			const t2 = t * t, t3 = t2 * t;
+			return (2 * t3 - 3 * t2 + 1) * p1 + (t3 - 2 * t2 + t) * m1 + (-2 * t3 + 3 * t2) * p2 + (t3 - t2) * m2;
+		};
+		return {
+			z,
+			w: f("w"),
+			y0: f("y0"),
+			y1: f("y1"),
+			e: f("e", 3.4),
+			taper: f("taper", 1)
+		};
+	}
+	topY(z, x) {
+		const s = this.at(z);
+		const q = Math.min(.999, Math.abs(x) / (s.w * s.taper));
+		return (s.y0 + s.y1) / 2 + (s.y1 - s.y0) / 2 * Math.pow(1 - Math.pow(q, s.e), 1 / s.e);
+	}
+	geometry(steps = 34, ring = 40, from = null, to = null) {
+		const z0 = from ?? this.keys[0].z;
+		const z1 = to ?? this.keys[this.keys.length - 1].z;
+		const pos = [], uv = [], idx = [];
+		const push = (s, shrink = 1) => {
+			const cy = (s.y0 + s.y1) / 2, hy = (s.y1 - s.y0) / 2;
+			for (let j = 0; j <= ring; j++) {
+				const a = j / ring * Math.PI * 2;
+				const ca = Math.cos(a), sa = Math.sin(a);
+				const x = Math.sign(ca) * Math.pow(Math.abs(ca), 2 / s.e);
+				const y = Math.sign(sa) * Math.pow(Math.abs(sa), 2 / s.e);
+				pos.push(x * s.w * THREE.MathUtils.lerp(1, s.taper, (y + 1) / 2) * shrink, cy + hy * y * shrink, s.z);
+				uv.push(j / ring, (s.z - z0) / (z1 - z0));
+			}
+		};
+		push(this.at(z0), .001);
+		for (let i = 0; i <= steps; i++) push(this.at(z0 + (z1 - z0) * i / steps));
+		push(this.at(z1), .001);
+		const row = ring + 1;
+		for (let i = 0; i < steps + 2; i++) for (let j = 0; j < ring; j++) {
+			const a = i * row + j, b = a + 1, c = a + row, d = c + 1;
+			idx.push(a, b, c, b, d, c);
+		}
+		const g = new THREE.BufferGeometry();
+		g.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3));
+		g.setAttribute("uv", new THREE.Float32BufferAttribute(uv, 2));
+		g.setIndex(idx);
+		g.computeVertexNormals();
+		return g;
+	}
+	// Painted stripe hugging the top surface
+	stripe(x0, halfW, from, to, lift = .012, steps = 18) {
+		const pos = [], uv = [], idx = [];
+		for (let i = 0; i <= steps; i++) {
+			const z = from + (to - from) * i / steps;
+			pos.push(x0 - halfW, this.topY(z, x0 - halfW) + lift, z, x0 + halfW, this.topY(z, x0 + halfW) + lift, z);
+			uv.push(0, i / steps, 1, i / steps);
+			if (i < steps) {
+				const a = i * 2;
+				idx.push(a, a + 2, a + 1, a + 1, a + 2, a + 3);
+			}
+		}
+		const g = new THREE.BufferGeometry();
+		g.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3));
+		g.setAttribute("uv", new THREE.Float32BufferAttribute(uv, 2));
+		g.setIndex(idx);
+		g.computeVertexNormals();
+		return g;
+	}
+};
+// Bake every static mesh under `group` into one mesh per material.
+// Anything flagged userData.dynamic (and its children) is left alone.
+function bake(group) {
+	group.updateMatrixWorld(true);
+	const inv = group.matrixWorld.clone().invert();
+	const buckets = new Map();
+	const doomed = [];
+	const visit = (o) => {
+		if (o !== group && o.userData.dynamic) return;
+		if (o.isMesh && !o.isInstancedMesh && !Array.isArray(o.material)) {
+			const key = `${o.material.uuid}|${o.castShadow}|${o.receiveShadow}|${o.renderOrder}|${!!o.geometry.attributes.color}`;
+			if (!buckets.has(key)) buckets.set(key, {
+				mat: o.material,
+				cast: o.castShadow,
+				receive: o.receiveShadow,
+				order: o.renderOrder,
+				color: !!o.geometry.attributes.color,
+				geos: []
+			});
+			const src = o.geometry;
+			const g = new THREE.BufferGeometry();
+			g.setAttribute("position", src.attributes.position.clone());
+			g.setAttribute("normal", src.attributes.normal.clone());
+			g.setAttribute("uv", src.attributes.uv ? src.attributes.uv.clone() : new THREE.BufferAttribute(new Float32Array(src.attributes.position.count * 2), 2));
+			if (src.attributes.color) g.setAttribute("color", src.attributes.color.clone());
+			if (src.index) g.setIndex(Array.from(src.index.array));
+			else g.setIndex(Array.from({ length: src.attributes.position.count }, (_, i) => i));
+			g.applyMatrix4(new THREE.Matrix4().multiplyMatrices(inv, o.matrixWorld));
+			buckets.get(key).geos.push(g);
+			doomed.push(o);
+		}
+		for (const ch of o.children) visit(ch);
+	};
+	visit(group);
+	for (const o of doomed) {
+		// keep children that are dynamic by re-parenting them to the group
+		for (const ch of [...o.children]) if (ch.userData.dynamic) group.attach(ch);
+		o.removeFromParent();
+	}
+	for (const b of buckets.values()) {
+		const m = new THREE.Mesh(b.geos.length === 1 ? b.geos[0] : mergeGeometries(b.geos), b.mat);
+		m.castShadow = b.cast;
+		m.receiveShadow = b.receive;
+		m.renderOrder = b.order;
+		group.add(m);
+	}
+	return group;
+}
+// Soft ambient-occlusion blob that visually seats a prop on the table
+
+// ════════════════════════════════════════════════════════════════════════════
+//  trackData.js — КАРТА ТРАССЫ: точки дороги и что на ней стоит
+// ════════════════════════════════════════════════════════════════════════════
+// Data-driven circuit configs for "ТУРБО-ЗАВТРАК" (default balanced, empty starter, localStorage persistence)
+// which set of obstacles a saved track knows about
+function cloneConfig(cfg) {
+	return JSON.parse(JSON.stringify(cfg));
+}
+// Balanced, spacious, joyful default track — zero cluttered start, 2 well-spaced jumps!
+function getDefaultTrackConfig() {
+	return {
+		rev: 2,
+		points: [
+			{
+				x: 0,
+				y: 0,
+				z: 40
+			},
+			(// P0: Clean wide Start/Finish straight heading +X
+			{
+				x: 34,
+				y: 0,
+				z: 40
+			}),
+			(// P1: Fast straight (boost pad mid-straight, NO jump at start!)
+			{
+				x: 64,
+				y: 0,
+				z: 28
+			}),
+			(// P2: Wide Turn 1 bowl with outer domino chain
+			{
+				x: 66,
+				y: 0,
+				z: -2
+			}),
+			(// P3: East fast climb heading North
+			{
+				x: 60,
+				y: 0,
+				z: -28
+			}),
+			(// P4: NE Lazy-Susan Turntable hairpin
+			{
+				x: 34,
+				y: 1.35,
+				z: -41
+			}),
+			(// P5: Cookbook Terrace climb
+			{
+				x: 4,
+				y: 1.4,
+				z: -42
+			}),
+			(// P6: Elevated Back Straight -> MEGA JUMP over coffee!
+			{
+				x: -28,
+				y: 0,
+				z: -40
+			}),
+			(// P7: Landing / Spilled Coffee Lake
+			{
+				x: -58,
+				y: 0,
+				z: -34
+			}),
+			(// P8: NW wide sweeper (optional berry jam outer edge)
+			{
+				x: -68,
+				y: 0,
+				z: -8
+			}),
+			(// P9: West straight (cheese gate, swinging tea bag)
+			{
+				x: -60,
+				y: 0,
+				z: 24
+			}),
+			(// P10: SW sweeper (Melting Butter drift slick!)
+			{
+				x: -34,
+				y: 0,
+				z: 39
+			})
+		],
+		ramps: [(
+		// Only 2 well-spaced, unforgettable jumps across the entire lap!
+		{
+			s: .455,
+			lengthS: .036,
+			lateral: 0,
+			width: 8.6,
+			height: 2.55,
+			launchBoost: 1.3,
+			label: "МЕГА-ПРЫЖОК!"
+		}), {
+			s: .895,
+			lengthS: .028,
+			lateral: 0,
+			width: 7.6,
+			height: 1.75,
+			launchBoost: 1.08,
+			label: "ПРЫЖОК!"
+		}],
+		boostPads: [
+			{
+				s: .075,
+				lateral: 0,
+				lengthS: .02,
+				width: 3.6
+			},
+			{
+				s: .405,
+				lateral: 0,
+				lengthS: .02,
+				width: 4
+			},
+			{
+				s: .945,
+				lateral: 0,
+				lengthS: .02,
+				width: 3.8
+			}
+		],
+		puddles: [
+			{
+				s: .502,
+				lateral: 0,
+				radius: 4.6,
+				type: "coffee"
+			},
+			{
+				s: .615,
+				lateral: 2.35,
+				radius: 3.3,
+				type: "jam"
+			},
+			{
+				s: .835,
+				lateral: -.35,
+				radius: 3.9,
+				type: "butter"
+			}
+		],
+		turntable: {
+			s: .305,
+			radius: 7.8,
+			omega: -.9
+		},
+		// A new trick roughly every second of the lap
+		obstacles: [
+			{
+				type: "toaster",
+				s: .125,
+				lateral: -8
+			},
+			{
+				type: "sugar",
+				s: .232,
+				lateral: 0
+			},
+			{
+				type: "fan",
+				s: .268,
+				lateral: 8
+			},
+			{
+				type: "jelly",
+				s: .572,
+				lateral: 1.6
+			},
+			{
+				type: "cheese",
+				s: .735,
+				lateral: 0
+			},
+			{
+				type: "tea",
+				s: .787,
+				lateral: 0
+			}
+		],
+		bumpers: [],
+		// Available to place freely in the Track Builder!
+		dominoChains: [
+			{
+				s: .165,
+				lateral: 4.6,
+				count: 6
+			},
+			{
+				s: .36,
+				lateral: 4.6,
+				count: 6
+			},
+			{
+				s: .66,
+				lateral: -4.6,
+				count: 6
+			}
+		],
+		stars: [
+			{
+				s: .135,
+				lateral: 0,
+				yExtra: 1.05
+			},
+			{
+				s: .305,
+				lateral: 0,
+				yExtra: 1.15
+			},
+			{
+				s: .486,
+				lateral: 0,
+				yExtra: 3.95
+			},
+			(// Mega jump apex!
+			{
+				s: .6,
+				lateral: 1.5,
+				yExtra: 3.6
+			}),
+			(// above the jam: only the jelly gets you there
+			{
+				s: .735,
+				lateral: 0,
+				yExtra: 1.2
+			}),
+			(// inside the cheese
+			{
+				s: .835,
+				lateral: 2.8,
+				yExtra: 1.05
+			}),
+			{
+				s: .922,
+				lateral: 0,
+				yExtra: 2.45
+			}
+		]
+	};
+	// P11: Home chute (Jump #2 kicker onto final straight!)
+	// Final jump apex!
+}
+// Clean obstacle-free starter oval for building a brand-new custom circuit from scratch!
+// Saves made before the new obstacles have no rev. An untouched default track simply becomes the new
+// default; the player's own track stays, and the game finds places for the obstacles (autoplace.js)
+// ---- Named maps: the player's own collection, newest first: [{ name, savedAt, cfg }]
+// Same name = the same map: the new version takes its place
+
+// ════════════════════════════════════════════════════════════════════════════
+//  track.js — ТРАССА: по точкам строит дорогу с бордюрами
+// ════════════════════════════════════════════════════════════════════════════
+// ТРАССА: по точкам из trackData.js строит дорогу с бордюрами и всё, что на ней стоит.
+var TRACK_HALF_WIDTH = 5.4;
+var ROAD_Y_OFFSET = .18;
+// crisp step above oak tabletop (y=0)
+var BANK = 2.4;
+// a raised road slopes down to the table: this much sideways per unit of height
+var BANK_START = 5.6000000000000005;
+// the top of the spinning tray above the road
+function createTrack(scene, initialConfig = null) {
+	const group = new THREE.Group();
+	scene.add(group);
+	// Persistent shared materials & textures (reused cleanly across live builder rebuilds!)
+	const { map: trackMap, bumpMap: trackBump, roughnessMap: trackRough } = createTrackSurfaceTexture();
+	trackMap.repeat.set(1, 32);
+	trackBump.repeat.set(1, 32);
+	trackRough.repeat.set(1, 32);
+	const trackMat = new THREE.MeshStandardMaterial({
+		map: trackMap,
+		bumpMap: trackBump,
+		bumpScale: .5,
+		roughnessMap: trackRough,
+		roughness: .95,
+		metalness: 0,
+		envMapIntensity: .8
+	});
+	// Raised toy kerbs: real rounded geometry with red / cream blocks
+	const kerbMat = new THREE.MeshPhysicalMaterial({
+		vertexColors: true,
+		roughness: .5,
+		clearcoat: .35,
+		clearcoatRoughness: .3,
+		envMapIntensity: .7
+	});
+	const skirtMat = new THREE.MeshStandardMaterial({
+		color: 0xfbe9c8,
+		roughness: .7,
+		side: THREE.DoubleSide
+	});
+	const checkTex = createCheckeredTexture();
+	const checkMat = new THREE.MeshStandardMaterial({
+		map: checkTex,
+		roughness: .55,
+		metalness: .08
+	});
+	const bulbGeo = new THREE.SphereGeometry(.26, 14, 10);
+	const bulbMat = new THREE.MeshStandardMaterial({
+		color: 0xfff3c4,
+		emissive: 0xffbd42,
+		emissiveIntensity: 1.7
+	});
+	const brassMat = new THREE.MeshStandardMaterial({
+		color: 0xffc83b,
+		roughness: .22,
+		metalness: .86
+	});
+	const bannerTex = createNapkinPaperTexture();
+	const stickMat = new THREE.MeshStandardMaterial({
+		color: 0xe6bf84,
+		roughness: .65
+	});
+	const redCapMat = new THREE.MeshStandardMaterial({
+		color: 0xff4733,
+		roughness: .35,
+		metalness: .1
+	});
+	const gantryBaseGeo = lathe([
+		[0, 0],
+		[1.02, 0],
+		[1.1, .16],
+		[.95, .5],
+		[.42, .78],
+		[0, .82]
+	], 28);
+	// Shared star geometry/material
+	let starGeo = null;
+	// Dynamic state populated by rebuild(config)
+	let config = cloneConfig(initialConfig || getDefaultTrackConfig());
+	let dynamicGroup = new THREE.Group();
+	group.add(dynamicGroup);
+	let points = [];
+	let tangents = [];
+	let rights = [];
+	let raised = [];
+	// pieces of road that stand above the table
+	let normals = [];
+	let curve = null;
+	let totalLength = 1;
+	let ramps = [];
+	let boostPads = [];
+	let puddles = [];
+	// { x, z, radius, type, mesh, s, lateral }
+	let turntable = null;
+	let obstacles = [];
+	let bumpers = [];
+	let starPickups = [];
+	let buntingFlags = [];
+	let coffeeLakeSteam = [];
+	let minimap = {
+		points: [],
+		minX: -60,
+		maxX: 60,
+		minZ: -40,
+		maxZ: 40
+	};
+	function clearDynamicGroup() {
+		dynamicGroup.traverse((obj) => {
+			if (obj.geometry && obj.geometry !== starGeo && !obj.geometry.userData.shared) obj.geometry.dispose();
+		});
+		group.remove(dynamicGroup);
+		dynamicGroup = new THREE.Group();
+		group.add(dynamicGroup);
+		ramps = [];
+		boostPads = [];
+		puddles = [];
+		turntable = null;
+		obstacles = [];
+		bumpers = [];
+		starPickups = [];
+		buntingFlags = [];
+		coffeeLakeSteam = [];
+	}
+	function rebuild(newConfig = null) {
+		if (newConfig) config = cloneConfig(newConfig);
+		clearDynamicGroup();
+		const cps = config.points.map((p) => new THREE.Vector3(p.x, Math.max(0, p.y || 0), p.z));
+		curve = new THREE.CatmullRomCurve3(cps, true, "catmullrom", .45);
+		totalLength = curve.getLength();
+		// Adjust UV repeat cleanly proportional to real track length so dashed stripes stay crisp!
+		const repeatY = Math.max(12, Math.round(totalLength / 15));
+		trackMap.repeat.set(1, repeatY);
+		trackBump.repeat.set(1, repeatY);
+		trackRough.repeat.set(1, repeatY);
+		points = [];
+		tangents = [];
+		rights = [];
+		normals = [];
+		const up = new THREE.Vector3(0, 1, 0);
+		for (let i = 0; i < 560; i++) {
+			const p = curve.getPointAt(i / 560);
+			p.y = Math.max(0, p.y);
+			points.push(p);
+		}
+		for (let i = 0; i < 560; i++) {
+			const prev = points[(i - 1 + 560) % 560];
+			const t = points[(i + 1) % 560].clone().sub(prev).normalize();
+			const r = new THREE.Vector3().crossVectors(t, up).normalize();
+			const n = new THREE.Vector3().crossVectors(r, t).normalize();
+			tangents.push(t);
+			rights.push(r);
+			normals.push(n);
+		}
+		raised = points.map((_, i) => i).filter((i) => points[i].y > .02 || points[(i + 1) % 560].y > .02);
+		// Miter-safe inner/outer edge generation!
+		// Prevents inner corner vertices from EVER crossing/folding on tight bends (zero z-fighting flicker!)
+		const leftPts = [];
+		const rightPts = [];
+		const hw = TRACK_HALF_WIDTH;
+		for (let i = 0; i < 560; i++) {
+			const p = points[i];
+			const r = rights[i];
+			leftPts.push(p.clone().addScaledVector(r, -5.4));
+			rightPts.push(p.clone().addScaledVector(r, hw));
+		}
+		// Gentle corner-fold check: if dot(edge_dir, tangent) < 0, pull the folded vertex straight toward center
+		for (let pass = 0; pass < 2; pass++) for (let i = 0; i < 560; i++) {
+			const next = (i + 1) % 560;
+			const t = tangents[i];
+			if (leftPts[next].clone().sub(leftPts[i]).dot(t) < .08) {
+				const mid = leftPts[i].clone().lerp(leftPts[next], .5);
+				leftPts[i].lerp(mid, .55);
+				leftPts[next].lerp(mid, .55);
+			}
+			if (rightPts[next].clone().sub(rightPts[i]).dot(t) < .08) {
+				const mid = rightPts[i].clone().lerp(rightPts[next], .5);
+				rightPts[i].lerp(mid, .55);
+				rightPts[next].lerp(mid, .55);
+			}
+		}
+		// Build solid base road surface + beveled skirts cleanly recessed below top lip
+		const positions = [];
+		const uvs = [];
+		const indices = [];
+		const skirtPos = [];
+		const skirtIdx = [];
+		for (let i = 0; i <= 560; i++) {
+			const idx = i % 560;
+			const lp = leftPts[idx];
+			const rp = rightPts[idx];
+			const v = i / 560;
+			positions.push(
+				lp.x,
+				lp.y + ROAD_Y_OFFSET + v * .03,
+				lp.z,
+				// a hair higher towards the finish: crossing roads must not flicker
+				rp.x,
+				rp.y + ROAD_Y_OFFSET + v * .03,
+				rp.z
+			);
+			uvs.push(0, v, 1, v);
+			if (i < 560) {
+				const a = i * 2;
+				indices.push(a, a + 1, a + 3, a, a + 3, a + 2);
+			}
+			const skirtTopY = .16499999999999998;
+			const cp = points[idx];
+			const out = cp.y > .02 ? .2 + (cp.y + ROAD_Y_OFFSET) * BANK : 0;
+			// foot of the slope
+			const foot = (e) => {
+				const l = Math.hypot(e.x - cp.x, e.z - cp.z) || 1;
+				return [
+					e.x + (e.x - cp.x) / l * out,
+					Math.min(0, e.y - .25),
+					e.z + (e.z - cp.z) / l * out
+				];
+			};
+			skirtPos.push(lp.x, lp.y + skirtTopY, lp.z, ...foot(lp), rp.x, rp.y + skirtTopY, rp.z, ...foot(rp));
+			if (i < 560) {
+				const b0 = i * 4;
+				const b1 = b0 + 4;
+				skirtIdx.push(b0, b1 + 1, b0 + 1, b0, b1, b1 + 1);
+				skirtIdx.push(b0 + 2, b0 + 3, b1 + 3, b0 + 2, b1 + 3, b1 + 2);
+			}
+		}
+		const roadGeo = new THREE.BufferGeometry();
+		roadGeo.setAttribute("position", new THREE.Float32BufferAttribute(positions, 3));
+		roadGeo.setAttribute("uv", new THREE.Float32BufferAttribute(uvs, 2));
+		roadGeo.setIndex(indices);
+		roadGeo.computeVertexNormals();
+		const roadMesh = new THREE.Mesh(roadGeo, trackMat);
+		roadMesh.receiveShadow = true;
+		dynamicGroup.add(roadMesh);
+		const skirtGeo = new THREE.BufferGeometry();
+		skirtGeo.setAttribute("position", new THREE.Float32BufferAttribute(skirtPos, 3));
+		skirtGeo.setIndex(skirtIdx);
+		skirtGeo.computeVertexNormals();
+		const skirtMesh = new THREE.Mesh(skirtGeo, skirtMat);
+		skirtMesh.receiveShadow = true;
+		skirtMesh.castShadow = true;
+		dynamicGroup.add(skirtMesh);
+		const disc = config.turntable ? {
+			c: sampleAt(config.turntable.s, 0).pos,
+			r: (config.turntable.radius || 7.8) + .2
+		} : null;
+		dynamicGroup.add(buildKerbs(points, leftPts, rightPts, kerbMat, disc));
+		// Checkered Start/Finish Crossing — solid curved slab strictly +0.06 ABOVE road (zero flicker!)
+		const startSlabGeo = buildSlabStrip(points, rights, -.0055, .0055, 0, (hw - KERB_INNER) * 2, ROAD_Y_OFFSET, .06, 6);
+		const startSlab = new THREE.Mesh(startSlabGeo, checkMat);
+		startSlab.receiveShadow = true;
+		dynamicGroup.add(startSlab);
+		// Toothpick Bunting Gantry at s = 0
+		const gantry = new THREE.Group();
+		const gp = points[0];
+		const gt = tangents[0];
+		gantry.position.set(gp.x, gp.y + ROAD_Y_OFFSET, gp.z);
+		gantry.rotation.y = Math.atan2(gt.x, gt.z);
+		const poleOffset = 6.75;
+		for (const side of [-1, 1]) {
+			const base = new THREE.Mesh(gantryBaseGeo, redCapMat);
+			base.position.set(side * poleOffset, -.18, 0);
+			base.castShadow = true;
+			base.receiveShadow = true;
+			gantry.add(base);
+			const pole = new THREE.Mesh(new THREE.CylinderGeometry(.2, .24, 6.8, 12), stickMat);
+			pole.position.set(side * poleOffset, 3.4, 0);
+			pole.castShadow = true;
+			gantry.add(pole);
+			const knob = new THREE.Mesh(new THREE.SphereGeometry(.46, 14, 14), brassMat);
+			knob.position.set(side * poleOffset, 6.9, 0);
+			knob.castShadow = true;
+			gantry.add(knob);
+		}
+		const bSide = new THREE.MeshStandardMaterial({
+			color: 0xfff7e6,
+			roughness: .8
+		});
+		const bFace = new THREE.MeshStandardMaterial({
+			map: bannerTex,
+			roughness: .72
+		});
+		const banner = new THREE.Mesh(new THREE.BoxGeometry(poleOffset * 2.04, 2.25, .18), [
+			bSide,
+			bSide,
+			bSide,
+			bSide,
+			bFace,
+			bFace
+		]);
+		banner.position.set(0, 6, 0);
+		banner.castShadow = true;
+		gantry.add(banner);
+		const flagColors = [
+			0xff4733,
+			0xffbe26,
+			3066241,
+			2260223,
+			0xff6fa5
+		];
+		const flagGeo = new THREE.ConeGeometry(.42, .86, 3);
+		flagGeo.rotateX(Math.PI);
+		for (let i = 0; i < 13; i++) {
+			const f = new THREE.Mesh(flagGeo, new THREE.MeshStandardMaterial({
+				color: flagColors[i % flagColors.length],
+				roughness: .65
+			}));
+			const fx = -5.85 + i / 12 * (poleOffset * 2 - 1.8);
+			f.position.set(fx, 4.6 - Math.sin(i / 12 * Math.PI) * .3, 0);
+			f.scale.set(1, 1, .25);
+			f.castShadow = true;
+			gantry.add(f);
+			buntingFlags.push(f);
+		}
+		// Glowing warm Edison fairy string lights across the Start/Finish gantry!
+		for (let i = 0; i < 9; i++) {
+			const bx = -6.05 + i / 8 * (poleOffset * 2 - 1.4);
+			const bulb = new THREE.Mesh(bulbGeo, bulbMat);
+			bulb.position.set(bx, 7.22 - Math.sin(i / 8 * Math.PI) * .25, .16);
+			gantry.add(bulb);
+		}
+		dynamicGroup.add(gantry);
+		// Update minimap outline
+		const mmPts = [];
+		let minX = 1e400, maxX = -1e400, minZ = 1e400, maxZ = -1e400;
+		for (let i = 0; i < 560; i += 6) {
+			const p = points[i];
+			if (p.x < minX) minX = p.x;
+			if (p.x > maxX) maxX = p.x;
+			if (p.z < minZ) minZ = p.z;
+			if (p.z > maxZ) maxZ = p.z;
+			mmPts.push({
+				x: p.x,
+				z: p.z
+			});
+		}
+		minimap = {
+			points: mmPts,
+			minX,
+			maxX,
+			minZ,
+			maxZ
+		};
+	}
+	function sampleAt(s, lateral = 0) {
+		const ws = (s % 1 + 1) % 1;
+		const fIdx = ws * 560;
+		const i0 = Math.floor(fIdx) % 560;
+		const i1 = (i0 + 1) % 560;
+		const alpha = fIdx - Math.floor(fIdx);
+		const p = points[i0].clone().lerp(points[i1], alpha);
+		const t = tangents[i0].clone().lerp(tangents[i1], alpha).normalize();
+		const r = rights[i0].clone().lerp(rights[i1], alpha).normalize();
+		const n = normals[i0].clone().lerp(normals[i1], alpha).normalize();
+		if (lateral !== 0) p.addScaledVector(r, lateral);
+		return {
+			pos: p,
+			tan: t,
+			right: r,
+			normal: n,
+			s: ws
+		};
+	}
+	function queryNearest(x, z, hintS = null) {
+		let bestIdx = 0;
+		let bestDistSq = 1e400;
+		if (hintS !== null) {
+			const center = Math.floor((hintS % 1 + 1) % 1 * 560);
+			const win = 42;
+			for (let d = -42; d <= win; d++) {
+				const i = (center + d + 560) % 560;
+				const p = points[i];
+				const dx = x - p.x;
+				const dz = z - p.z;
+				const dSq = dx * dx + dz * dz;
+				if (dSq < bestDistSq) {
+					bestDistSq = dSq;
+					bestIdx = i;
+				}
+			}
+			if (bestDistSq > 260) for (let i = 0; i < 560; i++) {
+				const p = points[i];
+				const dx = x - p.x;
+				const dz = z - p.z;
+				const dSq = dx * dx + dz * dz;
+				if (dSq < bestDistSq) {
+					bestDistSq = dSq;
+					bestIdx = i;
+				}
+			}
+		} else for (let i = 0; i < 560; i++) {
+			const p = points[i];
+			const dx = x - p.x;
+			const dz = z - p.z;
+			const dSq = dx * dx + dz * dz;
+			if (dSq < bestDistSq) {
+				bestDistSq = dSq;
+				bestIdx = i;
+			}
+		}
+		const p0 = points[bestIdx];
+		const t0 = tangents[bestIdx];
+		const proj = (x - p0.x) * t0.x + (z - p0.z) * t0.z;
+		const segLen = totalLength / 560;
+		const s = ((bestIdx + proj / segLen) / 560 + 1) % 1;
+		const refined = sampleAt(s, 0);
+		const rx = x - refined.pos.x;
+		const rz = z - refined.pos.z;
+		return {
+			s,
+			lateral: rx * refined.right.x + rz * refined.right.z,
+			dist: Math.hypot(rx, rz),
+			height: refined.pos.y + ROAD_Y_OFFSET,
+			pos: refined.pos,
+			tan: refined.tan,
+			right: refined.right,
+			normal: refined.normal
+		};
+	}
+	// Height of the ground without ramps: road, then a slope down to the table (y = 0)
+	function terrainAt(x, z, near = queryNearest(x, z)) {
+		let y = Math.max(0, near.pos.y - Math.max(0, near.dist - BANK_START) / BANK);
+		// Where roads cross, the higher one wins: its slope lies over the lower road, without steps
+		for (const i of raised) {
+			const j = (i + 1) % 560, p = points[i], q = points[j];
+			const a = (x - p.x) * tangents[i].x + (z - p.z) * tangents[i].z, b = (x - q.x) * tangents[j].x + (z - q.z) * tangents[j].z;
+			if (a < 0 || b >= 0) continue;
+			// the foot of the perpendicular is not on this piece
+			const t = a / (a - b);
+			const lat = Math.abs(((x - p.x) * rights[i].x + (z - p.z) * rights[i].z) * (1 - t) + ((x - q.x) * rights[j].x + (z - q.z) * rights[j].z) * t);
+			y = Math.max(y, p.y + (q.y - p.y) * t - Math.max(0, lat - BANK_START) / BANK);
+		}
+		return turntable ? turntable.heightOver(x, z, y) : y;
+	}
+	function queryRamp(s, lateral) {
+		for (const r of ramps) {
+			let inS = false;
+			let t = 0;
+			if (r.sStart <= r.sEnd) {
+				if (s >= r.sStart && s <= r.sEnd) {
+					inS = true;
+					t = (s - r.sStart) / (r.sEnd - r.sStart);
+				}
+			} else if (s >= r.sStart || s <= r.sEnd) {
+				inS = true;
+				const span = 1 - r.sStart + r.sEnd;
+				t = s >= r.sStart ? (s - r.sStart) / span : (1 - r.sStart + s) / span;
+			}
+			if (inS && Math.abs(lateral - r.lateral) <= r.width * .54) return {
+				ramp: r,
+				t,
+				extraY: r.height * t + .035,
+				atCrest: t >= .84
+			};
+		}
+		return null;
+	}
+	function isOnBoostPad(s, lateral) {
+		for (const pad of boostPads) {
+			let ds = Math.abs(s - pad.s);
+			if (ds > .5) ds = 1 - ds;
+			if (ds <= pad.lengthS * .58 && Math.abs(lateral - pad.lateral) <= pad.width * .62) return true;
+		}
+		return false;
+	}
+	function isOnStartStrip(s) {
+		return s < .01 || s > .99;
+	}
+	function getSurfaceHazard(x, z) {
+		for (const p of puddles) {
+			const dx = x - p.x;
+			const dz = z - p.z;
+			if (dx * dx + dz * dz < (p.radius * .92) ** 2) return p.type;
+		}
+		return null;
+	}
+	function update(dt, elapsed, spinTray = true) {
+		if (turntable && spinTray) turntable.mesh.rotation.z += turntable.omega * dt;
+		for (const b of bumpers) if (b.pulse > 0) {
+			b.pulse = Math.max(0, b.pulse - dt * 5);
+			const s = 1 + Math.sin(b.pulse * Math.PI) * .3;
+			b.mesh.scale.set(s, 1 / Math.sqrt(s), s);
+		} else b.mesh.scale.setScalar(1);
+		for (const st of coffeeLakeSteam) {
+			const t = (elapsed * .3 + st.phase) % 1;
+			st.sp.position.set(st.x + Math.sin(t * 4.5 + st.phase * 8) * 1.4, st.y + .5 + t * 5, st.z + Math.cos(t * 4.2 + st.phase * 7) * 1.2);
+			st.sp.scale.set(.7 + t * 1.5, 1.3 + t * 2.4, 1);
+			st.sp.material.opacity = Math.sin(t * Math.PI) * .1;
+		}
+		for (let i = 0; i < buntingFlags.length; i++) buntingFlags[i].rotation.x = Math.sin(elapsed * 3.8 + i * .7) * .22;
+		for (let i = 0; i < starPickups.length; i++) {
+			const sp = starPickups[i];
+			if (!sp.active) {
+				sp.respawnTimer -= dt;
+				if (sp.respawnTimer <= 0) {
+					sp.active = true;
+					sp.mesh.visible = true;
+					sp.ring.visible = true;
+				}
+				continue;
+			}
+			sp.mesh.rotation.y = elapsed * 2.5 + i;
+			sp.mesh.position.y = sp.pos.y + Math.sin(elapsed * 3.2 + i * 1.2) * .26;
+			sp.ring.scale.setScalar(.88 + Math.sin(elapsed * 4.5 + i) * .14);
+		}
+	}
+	// Initial build!
+	rebuild(config);
+	return {
+		group,
+		get config() {
+			return config;
+		},
+		get points() {
+			return points;
+		},
+		get totalLength() {
+			return totalLength;
+		},
+		get ramps() {
+			return ramps;
+		},
+		get boostPads() {
+			return boostPads;
+		},
+		get puddles() {
+			return puddles;
+		},
+		get turntable() {
+			return turntable;
+		},
+		get obstacles() {
+			return obstacles;
+		},
+		terrainAt,
+		get bumpers() {
+			return bumpers;
+		},
+		get starPickups() {
+			return starPickups;
+		},
+		get minimap() {
+			return minimap;
+		},
+		rebuild,
+		sampleAt,
+		queryNearest,
+		queryRamp,
+		isOnBoostPad,
+		isOnStartStrip,
+		getSurfaceHazard,
+		update
+	};
+}
+function buildSlabStrip(points, rights, sStart, sEnd, lateral, width, baseRoadY, thickness, segs) {
+	const pos = [];
+	const uv = [];
+	const idx = [];
+	const hw = width * .5;
+	const topY = baseRoadY + thickness;
+	const botY = baseRoadY + .01;
+	const span = sEnd >= sStart ? sEnd - sStart : 1 - sStart + sEnd;
+	for (let i = 0; i <= segs; i++) {
+		const t = i / segs;
+		const fIdx = ((sStart + span * t) % 1 + 1) % 1 * 560;
+		const i0 = Math.floor(fIdx) % 560;
+		const i1 = (i0 + 1) % 560;
+		const a = fIdx - Math.floor(fIdx);
+		const p = points[i0].clone().lerp(points[i1], a);
+		const r = rights[i0].clone().lerp(rights[i1], a).normalize();
+		p.addScaledVector(r, lateral);
+		const lTop = p.clone().addScaledVector(r, -hw);
+		const rTop = p.clone().addScaledVector(r, hw);
+		pos.push(lTop.x, lTop.y + topY, lTop.z, rTop.x, rTop.y + topY, rTop.z);
+		uv.push(0, t, 1, t);
+		pos.push(lTop.x, lTop.y + botY, lTop.z, rTop.x, rTop.y + botY, rTop.z);
+		uv.push(0, t, 1, t);
+		if (i < segs) {
+			const b0 = i * 4;
+			const b1 = b0 + 4;
+			idx.push(b0, b0 + 1, b1 + 1, b0, b1 + 1, b1);
+			idx.push(b0, b1 + 2, b0 + 2, b0, b1, b1 + 2);
+			idx.push(b0 + 1, b0 + 3, b1 + 3, b0 + 1, b1 + 3, b1 + 1);
+		}
+	}
+	const geo = new THREE.BufferGeometry();
+	geo.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3));
+	geo.setAttribute("uv", new THREE.Float32BufferAttribute(uv, 2));
+	geo.setIndex(idx);
+	geo.computeVertexNormals();
+	return geo;
+}
+// middle, thin edge
+// blobby outline, share of the radius
+// Rounded kerb ribbon down both edges. SAMPLES / 4 is even, so the colours always close the loop.
+var KERB_INNER = .98;
+var KERB_PROFILE = [
+	[-.98, -.02],
+	[-.9, .07],
+	[-.72, .125],
+	[-.35, .15],
+	[-.02, .14],
+	[.16, .08],
+	[.22, -.04],
+	[.22, -.2]
+];
+function buildKerbs(points, leftPts, rightPts, mat, disc) {
+	const pos = [], nor = [], col = [], idx = [];
+	const red = new THREE.Color(0xf0372b), cream = new THREE.Color(0xfff6e4);
+	const n = KERB_PROFILE.length;
+	// smooth profile normals (outward, up)
+	const pn = KERB_PROFILE.map((_, i) => {
+		const a = KERB_PROFILE[Math.max(0, i - 1)], b = KERB_PROFILE[Math.min(n - 1, i + 1)];
+		const dx = b[0] - a[0], dy = b[1] - a[1], l = Math.hypot(dx, dy) || 1;
+		return [-dy / l, dx / l];
+	});
+	const at = (edge, i, k) => {
+		const c = points[i], e = edge[i];
+		const ox = e.x - c.x, oz = e.z - c.z, l = Math.hypot(ox, oz) || 1;
+		const f = (TRACK_HALF_WIDTH + KERB_PROFILE[k][0]) / TRACK_HALF_WIDTH;
+		pos.push(c.x + ox * f, c.y + ROAD_Y_OFFSET + KERB_PROFILE[k][1], c.z + oz * f);
+		nor.push(ox / l * pn[k][0], pn[k][1], oz / l * pn[k][0]);
+	};
+	// No kerb across another road, and no tangle of kerbs inside a sharp corner
+	const inner = 5.1000000000000005 ** 2;
+	const covered = (e) => points.some((p) => (p.x - e.x) ** 2 + (p.z - e.z) ** 2 < inner && p.y > e.y - .5);
+	for (const edge of [leftPts, rightPts]) for (let i = 0; i < 560; i++) {
+		if (disc && Math.hypot(edge[i].x - disc.c.x, edge[i].z - disc.c.z) < disc.r) continue;
+		if (covered(edge[i])) continue;
+		const color = Math.floor(i / 4) % 2 ? cream : red;
+		const base = pos.length / 3;
+		for (const ii of [i, (i + 1) % 560]) for (let k = 0; k < n; k++) {
+			at(edge, ii, k);
+			col.push(color.r, color.g, color.b);
+		}
+		for (let k = 0; k < n - 1; k++) {
+			const a = base + k, b = a + n;
+			if (edge === rightPts) idx.push(a, a + 1, b, a + 1, b + 1, b);
+			else idx.push(a, b, a + 1, a + 1, b, b + 1);
+		}
+	}
+	const geo = new THREE.BufferGeometry();
+	geo.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3));
+	geo.setAttribute("normal", new THREE.Float32BufferAttribute(nor, 3));
+	geo.setAttribute("color", new THREE.Float32BufferAttribute(col, 3));
+	geo.setIndex(idx);
+	const m = new THREE.Mesh(geo, mat);
+	m.castShadow = true;
+	m.receiveShadow = true;
+	return m;
+}
+// Subtle front lip face closing the +0.035 step cleanly!
+
+// ════════════════════════════════════════════════════════════════════════════
+//  car.js — МАШИНКА: кузов, колёса, фары и заводной ключ
+// ════════════════════════════════════════════════════════════════════════════
+// МАШИНКА: кузов, колёса, фары, заводной ключ — всё собрано из простых фигур прямо в коде.
+var KINDS = {};
+// другие кузова появятся на этапе «Гараж»
+var tipBall = null;
+var antennaTip = () => tipBall ||= new THREE.SphereGeometry(.11, 14, 12);
+// The garage: every car is a different one, and any of them can wear any paint.
+// `paint` is the colour a car comes in, `tip` a fixed colour for its antenna ball.
+// Пока в гараже одна модель — жестяной гонщик. Соперники ездят на таких же, только другого цвета.
+var CARS = [
+	{
+		id: "racer",
+		name: "Гонщик",
+		num: 1,
+		paint: "tomato"
+	},
+	{
+		id: "racer2",
+		name: "Вихрь",
+		num: 2,
+		paint: "cobalt"
+	},
+	{
+		id: "racer3",
+		name: "Комета",
+		num: 3,
+		paint: "mint"
+	},
+	{
+		id: "racer4",
+		name: "Молния",
+		num: 4,
+		paint: "honey"
+	}
+];
+var PAINTS = [
+	{
+		id: "tomato",
+		name: "Томат",
+		body: 0xf0261c,
+		bodyHex: "#ff3b2b",
+		glow: 0xff5a2e,
+		stripe: 0xfff3dc,
+		hub: 0xffd13b,
+		accent: "#a8120c"
+	},
+	{
+		id: "honey",
+		name: "Мёд",
+		body: 0xffa012,
+		bodyHex: "#ffab1f",
+		glow: 0xffcf4d,
+		stripe: 2372175,
+		hub: 0xfff7e6,
+		accent: "#8f4d00"
+	},
+	{
+		id: "lemon",
+		name: "Лимон",
+		body: 0xffc414,
+		bodyHex: "#ffe23d",
+		glow: 0xfff08a,
+		stripe: 0xef4a36,
+		hub: 0xef4a36,
+		accent: "#8a5a00"
+	},
+	{
+		id: "mint",
+		name: "Мята",
+		body: 768106,
+		bodyHex: "#14cf7b",
+		glow: 5111728,
+		stripe: 0xfff6e4,
+		hub: 0xffe042,
+		accent: "#066634"
+	},
+	{
+		id: "turquoise",
+		name: "Бирюза",
+		body: 0xfb4c9,
+		bodyHex: "#22c7d6",
+		glow: 7336191,
+		stripe: 0xfffaf0,
+		hub: 0xffffff,
+		accent: "#0a5f6e"
+	},
+	{
+		id: "cobalt",
+		name: "Кобальт",
+		body: 875760,
+		bodyHex: "#1f74ff",
+		glow: 3524863,
+		stripe: 0xffd93b,
+		hub: 0xffffff,
+		accent: "#08398f"
+	},
+	{
+		id: "plum",
+		name: "Слива",
+		body: 8208352,
+		bodyHex: "#9a5cf0",
+		glow: 0xb98aff,
+		stripe: 0xffd93b,
+		hub: 0xffffff,
+		accent: "#4a1c94"
+	},
+	{
+		id: "strawberry",
+		name: "Клубника",
+		body: 0xff5c9e,
+		bodyHex: "#ff7ab8",
+		glow: 0xff8fc8,
+		stripe: 0xfff6e4,
+		hub: 0xffe042,
+		accent: "#a81e62"
+	}
+];
+// A car in a paint: everything the model, the minimap and the results table need
+function makeLivery(carId, paintId) {
+	const c = CARS.find((q) => q.id === carId) || CARS[0];
+	const p = PAINTS.find((q) => q.id === (paintId || c.paint)) || PAINTS[0];
+	return {
+		...p,
+		id: `${c.id}-${p.id}`,
+		kind: c.id,
+		paintId: p.id,
+		name: c.name,
+		num: c.num,
+		tip: c.tip
+	};
+}
+// Bumper-to-bumper length stays 3.95 (z = -1.95 .. +2.00): physics scale is derived from it.
+var BODY = new Hull([
+	{
+		z: -1.86,
+		w: .66,
+		y0: .44,
+		y1: .84,
+		e: 2.6
+	},
+	{
+		z: -1.72,
+		w: .86,
+		y0: .34,
+		y1: 1,
+		e: 3.2
+	},
+	{
+		z: -1.3,
+		w: .95,
+		y0: .27,
+		y1: 1.1,
+		e: 3.8
+	},
+	{
+		z: -.5,
+		w: .97,
+		y0: .25,
+		y1: 1.07,
+		e: 4.2
+	},
+	{
+		z: .45,
+		w: .97,
+		y0: .25,
+		y1: 1.04,
+		e: 4.2
+	},
+	{
+		z: 1.15,
+		w: .94,
+		y0: .27,
+		y1: .98,
+		e: 3.6
+	},
+	{
+		z: 1.62,
+		w: .88,
+		y0: .32,
+		y1: .88,
+		e: 3
+	},
+	{
+		z: 1.86,
+		w: .72,
+		y0: .4,
+		y1: .74,
+		e: 2.5
+	}
+]);
+var CABIN = new Hull([
+	{
+		z: -1.42,
+		w: .7,
+		y0: .86,
+		y1: 1.06,
+		e: 3.2,
+		taper: .96
+	},
+	{
+		z: -1.12,
+		w: .77,
+		y0: .86,
+		y1: 1.4,
+		e: 3.4,
+		taper: .86
+	},
+	{
+		z: -.7,
+		w: .8,
+		y0: .86,
+		y1: 1.66,
+		e: 3.8,
+		taper: .82
+	},
+	{
+		z: .02,
+		w: .8,
+		y0: .86,
+		y1: 1.68,
+		e: 3.8,
+		taper: .82
+	},
+	{
+		z: .42,
+		w: .79,
+		y0: .86,
+		y1: 1.44,
+		e: 3.4,
+		taper: .86
+	},
+	{
+		z: .86,
+		w: .74,
+		y0: .82,
+		y1: .99,
+		e: 3.2,
+		taper: .96
+	}
+]);
+var ROOF = new Hull([
+	{
+		z: -.9,
+		w: .6,
+		y0: 1.5,
+		y1: 1.6,
+		e: 2.8,
+		taper: .94
+	},
+	{
+		z: -.74,
+		w: .69,
+		y0: 1.5,
+		y1: 1.7,
+		e: 3.2,
+		taper: .92
+	},
+	{
+		z: -.1,
+		w: .7,
+		y0: 1.52,
+		y1: 1.74,
+		e: 3.4,
+		taper: .92
+	},
+	{
+		z: .14,
+		w: .66,
+		y0: 1.53,
+		y1: 1.69,
+		e: 3,
+		taper: .94
+	},
+	{
+		z: .22,
+		w: .56,
+		y0: 1.54,
+		y1: 1.62,
+		e: 2.6,
+		taper: .96
+	}
+]);
+var shared = null;
+function getShared() {
+	if (shared) return shared;
+	const tire = lathe([
+		[.24, -.17],
+		[.38, -.2],
+		[.455, -.16],
+		[.47, -.05],
+		[.47, .05],
+		[.455, .16],
+		[.38, .2],
+		[.24, .17]
+	], 32);
+	tire.rotateZ(-Math.PI / 2);
+	const wall = new THREE.TorusGeometry(.36, .028, 8, 32);
+	wall.rotateY(Math.PI / 2);
+	const dish = lathe([
+		[.33, -.1],
+		[.33, .07],
+		[.315, .1],
+		[.29, .07],
+		[.2, -.03],
+		[0, -.04]
+	], 28, false);
+	dish.rotateZ(-Math.PI / 2);
+	const fender = new THREE.SphereGeometry(1, 28, 18);
+	const lip = new THREE.TorusGeometry(.56, .05, 8, 24, Math.PI * 1.06);
+	lip.rotateY(Math.PI / 2);
+	const bezel = lathe([
+		[0, -.16],
+		[.17, -.14],
+		[.245, -.02],
+		[.25, .05],
+		[.21, .07]
+	], 24);
+	bezel.rotateX(Math.PI / 2);
+	const lens = new THREE.SphereGeometry(.205, 20, 14);
+	lens.scale(1, 1, .5);
+	const tail = new THREE.SphereGeometry(.15, 16, 12);
+	tail.scale(1.15, .85, .5);
+	const pipe = new THREE.CylinderGeometry(.1, .1, .34, 16);
+	pipe.rotateX(Math.PI / 2);
+	shared = {
+		body: BODY.geometry(40, 44),
+		cabin: CABIN.geometry(30, 40),
+		roof: ROOF.geometry(18, 36),
+		tire,
+		wall,
+		dish,
+		fender,
+		lip,
+		bezel,
+		lens,
+		tail,
+		pipe,
+		badge: new THREE.PlaneGeometry(1, 1),
+		numbers: {},
+		glow: createSoftGlowTexture()
+	};
+	return shared;
+}
+// Parts every kind of car shares; positions can be nudged to fit the body
+function carKit(shell, m, S, livery) {
+	const roundel = new THREE.MeshStandardMaterial({
+		map: S.numbers[livery.id] ||= createRoundelTexture(livery.num, livery.accent),
+		transparent: true,
+		roughness: .4,
+		polygonOffset: true,
+		polygonOffsetFactor: -2
+	});
+	const bumper = new THREE.CapsuleGeometry(.105, 1.5, 6, 14).rotateZ(Math.PI / 2);
+	return {
+		S,
+		livery,
+		// Dark floor, chunky fenders over each wheel, running boards
+		chassis() {
+			add(shell, rbox(1.5, .18, 3, .08), m.dark, { p: [
+				0,
+				.3,
+				0
+			] });
+			for (const sx of [-1, 1]) {
+				for (const [z, len] of [[1.02, .8], [-1.02, .86]]) {
+					add(shell, S.fender, m.paint, {
+						p: [
+							sx * .8,
+							.56,
+							z
+						],
+						s: [
+							.27,
+							.56,
+							len
+						]
+					});
+					add(shell, S.lip, m.paint, {
+						p: [
+							sx * 1.09,
+							.45,
+							z
+						],
+						r: [
+							.09,
+							0,
+							0
+						]
+					});
+				}
+				add(shell, rbox(.16, .13, 1.1, .06), m.chrome, { p: [
+					sx * 1,
+					.33,
+					0
+				] });
+			}
+		},
+		number(p, r, s) {
+			add(shell, S.badge, roundel, {
+				p,
+				r,
+				s,
+				cast: false
+			});
+		},
+		// Friendly face: round headlights, smiling grille, chrome bumper
+		face({ x = .6, y = .76, z = 1.74, grille = .62, gz = 1.84 } = {}) {
+			const lamp = new THREE.MeshStandardMaterial({
+				color: 0xfffbe6,
+				emissive: 0xffe9b0,
+				emissiveIntensity: .85,
+				roughness: .08
+			});
+			for (const sx of [-x, x]) {
+				add(shell, S.bezel, m.chrome, { p: [
+					sx,
+					y,
+					z
+				] });
+				add(shell, S.lens, lamp, {
+					p: [
+						sx,
+						y,
+						z + .06
+					],
+					cast: false
+				});
+			}
+			add(shell, rbox(.66, .2, .14, .08), m.dark, { p: [
+				0,
+				grille,
+				gz
+			] });
+			for (const gx of [
+				-.2,
+				-.067,
+				.067,
+				.2
+			]) add(shell, rbox(.035, .18, .16, .015), m.chrome, {
+				p: [
+					gx,
+					grille,
+					gz + .01
+				],
+				cast: false
+			});
+			add(shell, bumper, m.chrome, { p: [
+				0,
+				.4,
+				1.89
+			] });
+		},
+		// Brake lights, bumper and the two exhausts the nitro flames come out of
+		back({ x = .6, y = .76, z = -1.81 } = {}) {
+			add(shell, bumper, m.chrome, { p: [
+				0,
+				.42,
+				-1.84
+			] });
+			for (const sx of [-x, x]) add(shell, S.tail, m.brakeMat, {
+				p: [
+					sx,
+					y,
+					z
+				],
+				cast: false
+			});
+			for (const sx of [-.36, .36]) add(shell, S.pipe, m.chrome, { p: [
+				sx,
+				.32,
+				-1.92
+			] });
+		}
+	};
+}
+// The classic tin racer
+function racer(shell, m, kit) {
+	const { S } = kit;
+	add(shell, S.body, m.paint);
+	add(shell, S.cabin, m.glass);
+	add(shell, S.roof, m.paint);
+	// Pillars tie the roof to the belt line
+	for (const sx of [-1, 1]) {
+		bar(shell, [
+			sx * .62,
+			1.56,
+			.1
+		], [
+			sx * .72,
+			1.02,
+			.72
+		], .045, m.paint);
+		bar(shell, [
+			sx * .62,
+			1.57,
+			-.82
+		], [
+			sx * .71,
+			1.04,
+			-1.3
+		], .075, m.paint);
+		bar(shell, [
+			sx * .665,
+			1.56,
+			-.36
+		], [
+			sx * .8,
+			1.05,
+			-.38
+		], .05, m.paint);
+	}
+	// Twin racing stripes that follow the bodywork
+	for (const sx of [-.21, .21]) {
+		add(shell, BODY.stripe(sx, .105, .78, 1.8), m.stripe, { cast: false });
+		add(shell, BODY.stripe(sx, .105, -1.78, -1.36), m.stripe, { cast: false });
+		add(shell, ROOF.stripe(sx, .105, -.84, .17), m.stripe, { cast: false });
+	}
+	kit.chassis();
+	kit.number([
+		0,
+		1.765,
+		-.34
+	], [
+		-Math.PI / 2,
+		0,
+		Math.PI
+	], .82);
+	for (const sx of [-1, 1]) kit.number([
+		sx * .99,
+		.72,
+		.02
+	], [
+		0,
+		sx * Math.PI / 2,
+		0
+	], .56);
+	kit.face();
+	kit.back();
+	// Ducktail wing
+	add(shell, rbox(1.72, .09, .42, .045), m.stripe, {
+		p: [
+			0,
+			1.4,
+			-1.62
+		],
+		r: [
+			.2,
+			0,
+			0
+		]
+	});
+	for (const sx of [-.6, .6]) add(shell, rbox(.09, .34, .24, .04), m.paint, {
+		p: [
+			sx,
+			1.22,
+			-1.56
+		],
+		r: [
+			.16,
+			0,
+			0
+		]
+	});
+	return {
+		key: [
+			0,
+			.98,
+			-1.8
+		],
+		antenna: [
+			-.56,
+			1.6,
+			-.78
+		]
+	};
+}
+function createToyCar(livery, isPlayer = false) {
+	const S = getShared();
+	const root = new THREE.Group();
+	// Grounding shadow, boost glow and the "this one is you" ring
+	const shadowMat = new THREE.MeshBasicMaterial({
+		map: S.glow,
+		color: 788229,
+		transparent: true,
+		opacity: .5,
+		depthWrite: false
+	});
+	const shadowDisc = new THREE.Mesh(new THREE.PlaneGeometry(3.6, 5.4), shadowMat);
+	shadowDisc.rotation.x = -Math.PI / 2;
+	shadowDisc.position.y = .05;
+	root.add(shadowDisc);
+	const underglowMat = new THREE.MeshBasicMaterial({
+		map: S.glow,
+		color: livery.glow,
+		transparent: true,
+		opacity: 0,
+		blending: THREE.AdditiveBlending,
+		depthWrite: false
+	});
+	const underglow = new THREE.Mesh(new THREE.PlaneGeometry(4.6, 6.4), underglowMat);
+	underglow.rotation.x = -Math.PI / 2;
+	underglow.position.y = .085;
+	root.add(underglow);
+	let playerRing = null;
+	if (isPlayer) {
+		playerRing = new THREE.Mesh(new THREE.RingGeometry(2.26, 2.38, 56), new THREE.MeshBasicMaterial({
+			color: 0xffffff,
+			transparent: true,
+			opacity: .7,
+			side: THREE.DoubleSide,
+			depthWrite: false
+		}));
+		playerRing.rotation.x = -Math.PI / 2;
+		playerRing.position.y = .09;
+		root.add(playerRing);
+	}
+	const bodyPivot = new THREE.Group();
+	root.add(bodyPivot);
+	const paint = new THREE.MeshPhysicalMaterial({
+		color: livery.body,
+		roughness: .34,
+		metalness: 0,
+		clearcoat: 1,
+		clearcoatRoughness: .04,
+		envMapIntensity: .95
+	});
+	const stripe = new THREE.MeshPhysicalMaterial({
+		color: livery.stripe,
+		roughness: .36,
+		clearcoat: 1,
+		clearcoatRoughness: .05,
+		polygonOffset: true,
+		polygonOffsetFactor: -1
+	});
+	const chrome = new THREE.MeshStandardMaterial({
+		color: 0xf2f5fa,
+		roughness: .12,
+		metalness: 1,
+		envMapIntensity: 1.25
+	});
+	const brass = new THREE.MeshStandardMaterial({
+		color: 0xffc23a,
+		roughness: .18,
+		metalness: .95,
+		envMapIntensity: 1.35
+	});
+	const glass = new THREE.MeshPhysicalMaterial({
+		color: 1386298,
+		roughness: .06,
+		metalness: .1,
+		clearcoat: 1,
+		clearcoatRoughness: .02,
+		envMapIntensity: 1.5
+	});
+	const dark = new THREE.MeshStandardMaterial({
+		color: 2368042,
+		roughness: .7
+	});
+	const rubber = new THREE.MeshStandardMaterial({
+		color: 2434091,
+		roughness: .82
+	});
+	const cream = new THREE.MeshStandardMaterial({
+		color: 0xfff6e6,
+		roughness: .5
+	});
+	const hub = new THREE.MeshPhysicalMaterial({
+		color: livery.hub,
+		roughness: .28,
+		metalness: .15,
+		clearcoat: 1
+	});
+	const brakeMat = new THREE.MeshStandardMaterial({
+		color: 0xff2a2a,
+		emissive: 0xff1a20,
+		emissiveIntensity: .6,
+		roughness: .15
+	});
+	const shell = new THREE.Group();
+	bodyPivot.add(shell);
+	const m = {
+		paint,
+		stripe,
+		chrome,
+		brass,
+		glass,
+		dark,
+		cream,
+		hub,
+		brakeMat
+	};
+	const mount = (KINDS[livery.kind] || racer)(shell, m, carKit(shell, m, S, livery));
+	bake(shell);
+	if (mount.pop) bodyPivot.add(mount.pop);
+	// Nitro flames
+	const nitroFlames = [];
+	const flameOuter = new THREE.MeshBasicMaterial({
+		color: new THREE.Color(.1, 1.1, 2.6),
+		transparent: true,
+		opacity: .85,
+		blending: THREE.AdditiveBlending,
+		depthWrite: false
+	});
+	const flameCore = new THREE.MeshBasicMaterial({
+		color: new THREE.Color(3, 2.6, 1.4),
+		transparent: true,
+		opacity: .95,
+		blending: THREE.AdditiveBlending,
+		depthWrite: false
+	});
+	const outerGeo = lathe([
+		[0, -1.7],
+		[.1, -1.1],
+		[.2, -.4],
+		[.19, -.12],
+		[.1, 0]
+	], 14);
+	const coreGeo = lathe([
+		[0, -1],
+		[.06, -.6],
+		[.11, -.22],
+		[.08, 0]
+	], 12);
+	outerGeo.rotateX(Math.PI / 2);
+	coreGeo.rotateX(Math.PI / 2);
+	for (const sx of [-.36, .36]) {
+		const flame = new THREE.Group();
+		flame.position.set(sx, .32, -2.08);
+		flame.add(new THREE.Mesh(outerGeo, flameOuter), new THREE.Mesh(coreGeo, flameCore));
+		flame.visible = false;
+		bodyPivot.add(flame);
+		nitroFlames.push(flame);
+	}
+	// The big brass wind-up key
+	const windUpKey = new THREE.Group();
+	windUpKey.position.set(...mount.key);
+	const shaft = new THREE.CylinderGeometry(.085, .085, .62, 14);
+	shaft.rotateX(Math.PI / 2);
+	add(windUpKey, shaft, brass, { p: [
+		0,
+		0,
+		-.3
+	] });
+	add(windUpKey, new THREE.CylinderGeometry(.17, .17, .09, 18).rotateX(Math.PI / 2), brass, { p: [
+		0,
+		0,
+		-.08
+	] });
+	const ear = new THREE.TorusGeometry(.27, .1, 12, 26).rotateY(Math.PI / 2);
+	for (const sy of [-1, 1]) add(windUpKey, ear, brass, { p: [
+		0,
+		sy * .33,
+		-.76
+	] });
+	add(windUpKey, new THREE.SphereGeometry(.16, 16, 12), brass, { p: [
+		0,
+		0,
+		-.7
+	] });
+	bake(windUpKey);
+	bodyPivot.add(windUpKey);
+	// Springy antenna
+	const antennaPivot = new THREE.Group();
+	antennaPivot.position.set(...mount.antenna);
+	add(antennaPivot, new THREE.CylinderGeometry(.018, .03, 1.1, 8), chrome, { p: [
+		0,
+		.55,
+		0
+	] });
+	add(antennaPivot, antennaTip(livery.kind), livery.tip ? new THREE.MeshPhysicalMaterial({
+		color: livery.tip,
+		roughness: .25,
+		clearcoat: 1
+	}) : stripe, { p: [
+		0,
+		1.14,
+		0
+	] });
+	bake(antennaPivot);
+	bodyPivot.add(antennaPivot);
+	// Wheels: rounded tyre, white wall, dished five-spoke rim
+	const wheels = [];
+	const frontSteerPivots = [];
+	for (const [x, z, front] of [
+		[
+			-1.03,
+			1.02,
+			true
+		],
+		[
+			1.03,
+			1.02,
+			true
+		],
+		[
+			-1.05,
+			-1.02,
+			false
+		],
+		[
+			1.05,
+			-1.02,
+			false
+		]
+	]) {
+		const steer = new THREE.Group();
+		steer.position.set(x, .47, z);
+		const spin = new THREE.Group();
+		const out = Math.sign(x);
+		add(spin, S.tire, rubber);
+		add(spin, S.wall, cream, {
+			p: [
+				out * .185,
+				0,
+				0
+			],
+			cast: false
+		});
+		const face = new THREE.Group();
+		face.rotation.y = out > 0 ? 0 : Math.PI;
+		spin.add(face);
+		add(face, S.dish, chrome, {
+			p: [
+				.1,
+				0,
+				0
+			],
+			cast: false
+		});
+		for (let i = 0; i < 5; i++) {
+			const a = i / 5 * Math.PI * 2;
+			add(face, rbox(.06, .26, .085, .025), hub, {
+				p: [
+					.15,
+					Math.cos(a) * .16,
+					Math.sin(a) * .16
+				],
+				r: [
+					a,
+					0,
+					0
+				],
+				cast: false
+			});
+		}
+		add(face, new THREE.SphereGeometry(.085, 14, 10), hub, {
+			p: [
+				.17,
+				0,
+				0
+			],
+			cast: false
+		});
+		bake(spin);
+		steer.add(spin);
+		root.add(steer);
+		wheels.push(spin);
+		if (front) frontSteerPivots.push(steer);
+	}
+	return {
+		root,
+		bodyPivot,
+		shadowDisc,
+		shadowMat,
+		underglow,
+		underglowMat,
+		playerRing,
+		windUpKey,
+		antennaPivot,
+		wheels,
+		frontSteerPivots,
+		brakeMat,
+		nitroFlames,
+		pop: mount.pop || null,
+		livery
+	};
+}
+
+// ════════════════════════════════════════════════════════════════════════════
+//  room.js — КУХНЯ: стены, окно, пол и стол
+// ════════════════════════════════════════════════════════════════════════════
+// Sunny kitchen around the table. Palette: sage walls, cream woodwork, coral accents.
+var FLOOR_Y = -32;
+var mat = (color, roughness = .8, extra = {}) => new THREE.MeshStandardMaterial({
+	color,
+	roughness,
+	...extra
+});
+function buildRoom(root) {
+	const cream = mat(0xfbf1de, .55);
+	const wall = mat(9420977, .95);
+	const wood = mat(0xd9a566, .55);
+	const g = new THREE.Group();
+	root.add(g);
+	const floorTex = createFloorTileTexture();
+	floorTex.repeat.set(17, 17);
+	add(g, new THREE.PlaneGeometry(640, 640).rotateX(-Math.PI / 2), new THREE.MeshStandardMaterial({
+		map: floorTex,
+		roughness: .5
+	}), {
+		p: [
+			0,
+			FLOOR_Y,
+			40
+		],
+		cast: false
+	});
+	add(g, rbox(226, .7, 166, .3), new THREE.MeshStandardMaterial({
+		map: createRugTexture(),
+		roughness: .98
+	}), {
+		p: [
+			0,
+			-31.65,
+			4
+		],
+		cast: false
+	});
+	// walls + beadboard wainscot + rails
+	add(g, new THREE.BoxGeometry(500, 190, 4), wall, {
+		p: [
+			0,
+			60,
+			-136
+		],
+		cast: false
+	});
+	for (const sx of [-1, 1]) add(g, new THREE.BoxGeometry(4, 190, 380), wall, {
+		p: [
+			sx * 214,
+			60,
+			40
+		],
+		cast: false
+	});
+	add(g, new THREE.BoxGeometry(500, 44, 2), cream, {
+		p: [
+			0,
+			-10,
+			-133
+		],
+		cast: false
+	});
+	add(g, rbox(500, 3, 4.6, 1), cream, {
+		p: [
+			0,
+			13,
+			-132.4
+		],
+		cast: false
+	});
+	add(g, rbox(500, 6, 3.4, 1), cream, {
+		p: [
+			0,
+			-29,
+			-131.8
+		],
+		cast: false
+	});
+	const groove = new THREE.InstancedMesh(new THREE.BoxGeometry(.5, 38, .3), mat(0xd9ccb2, .8), 56);
+	const d = new THREE.Object3D();
+	for (let i = 0; i < 56; i++) {
+		d.position.set(-240 + i * 8.7, -7, -131.9);
+		d.updateMatrix();
+		groove.setMatrixAt(i, d.matrix);
+	}
+	g.add(groove);
+	for (const sx of [-1, 1]) {
+		add(g, new THREE.BoxGeometry(2, 44, 380), cream, {
+			p: [
+				sx * 211,
+				-10,
+				40
+			],
+			cast: false
+		});
+		add(g, rbox(4.6, 3, 380, 1), cream, {
+			p: [
+				sx * 210.4,
+				13,
+				40
+			],
+			cast: false
+		});
+	}
+	// ---- window with a bright morning garden ------------------------------------------------
+	const win = new THREE.Group();
+	win.position.set(-54, 48, -133);
+	g.add(win);
+	const W = 104, H = 66;
+	const view = new THREE.Mesh(new THREE.PlaneGeometry(W, H), new THREE.MeshBasicMaterial({
+		map: createMorningWindowTexture(),
+		color: new THREE.Color(1.12, 1.12, 1.1),
+		fog: false
+	}));
+	view.position.z = .4;
+	win.add(view);
+	for (const [w, h, x, y] of [
+		[
+			113,
+			5,
+			0,
+			34
+		],
+		[
+			5,
+			72,
+			-53.5,
+			0
+		],
+		[
+			5,
+			72,
+			53.5,
+			0
+		],
+		[
+			2.4,
+			H,
+			-104 / 6,
+			0
+		],
+		[
+			2.4,
+			H,
+			W / 6,
+			0
+		],
+		[
+			W,
+			2.4,
+			0,
+			6
+		]
+	]) add(win, rbox(w, h, 4, .7), cream, {
+		p: [
+			x,
+			y,
+			1.6
+		],
+		cast: false
+	});
+	add(win, rbox(122, 3.2, 11, 1), cream, { p: [
+		0,
+		-35,
+		4.8
+	] });
+	// herbs on the sill
+	const leaf = mat(5220949, .6, { side: THREE.DoubleSide });
+	const leafGeo = new THREE.SphereGeometry(1, 10, 7);
+	for (const [x, color, s] of [
+		[
+			-34,
+			0xe8674c,
+			1
+		],
+		[
+			-20,
+			0xf3b83f,
+			.85
+		],
+		[
+			31,
+			0xe8674c,
+			.95
+		]
+	]) {
+		const pot = new THREE.Group();
+		pot.position.set(x, -33.4, 6);
+		pot.scale.setScalar(s);
+		win.add(pot);
+		add(pot, lathe([
+			[0, 0],
+			[2.6, 0],
+			[3.5, 5],
+			[3.9, 5.1],
+			[3.9, 6.4],
+			[3.3, 6.4],
+			[3.1, 5.6],
+			[0, 5.5]
+		], 28, false), mat(color, .6));
+		for (let i = 0; i < 22; i++) {
+			const a = i * 2.4, r = .8 + i % 5 * .75;
+			add(pot, leafGeo, leaf, {
+				p: [
+					Math.cos(a) * r,
+					7 + i * 1.7 % 6,
+					Math.sin(a) * r * .8
+				],
+				r: [
+					i,
+					a,
+					.6
+				],
+				s: [
+					1.7,
+					.35,
+					1
+				]
+			});
+		}
+	}
+	// curtains: soft pleats that breathe a little in the breeze
+	bar(win, [
+		-74,
+		43,
+		7
+	], [
+		74,
+		43,
+		7
+	], .8, wood);
+	const curtainMat = mat(0xfffaf0, .9, { side: THREE.DoubleSide });
+	const curtains = [];
+	for (const sx of [-1, 1]) {
+		const cg = new THREE.PlaneGeometry(27, 88, 84, 14);
+		const base = cg.attributes.position.array.slice();
+		const m = new THREE.Mesh(cg, curtainMat);
+		m.position.set(sx * 61, -1, 7);
+		m.userData.dynamic = true;
+		m.receiveShadow = true;
+		win.add(m);
+		curtains.push({
+			geo: cg,
+			base,
+			sx
+		});
+		const hem = new THREE.Mesh(new THREE.TorusGeometry(6.2, .9, 10, 24), mat(0xef6a50, .7));
+		hem.rotation.x = Math.PI / 2;
+		hem.scale.set(1, .55, 1.4);
+		hem.position.set(sx * 64.5, -14, 7);
+		win.add(hem);
+	}
+	const poseCurtains = (time) => {
+		for (const c of curtains) {
+			const a = c.geo.attributes.position.array;
+			for (let i = 0; i < a.length; i += 3) {
+				const x = c.base[i], y = c.base[i + 1];
+				const v = (44 - y) / 88;
+				// 0 top .. 1 bottom
+				const tie = Math.exp(-Math.pow((v - .66) / .2, 2));
+				// gathered by the ribbon
+				const sway = Math.sin(time * .9 + v * 3 + c.sx) * .5 * v;
+				a[i] = x * (1 - tie * .58) + c.sx * tie * 3.4 + sway;
+				a[i + 1] = y;
+				a[i + 2] = Math.sin(x * 1.45) * (1.6 - tie * .7) + Math.sin(x * .5 + time * .7) * .5 * v;
+			}
+			c.geo.attributes.position.needsUpdate = true;
+			c.geo.computeVertexNormals();
+		}
+	};
+	poseCurtains(0);
+	// ---- shelf with crockery, clock and poster -------------------------------------------------
+	const shelf = new THREE.Group();
+	shelf.position.set(118, 34, -128);
+	g.add(shelf);
+	add(shelf, rbox(74, 2.4, 13, .8), wood);
+	for (const x of [-27, 27]) bar(shelf, [
+		x,
+		-1,
+		4
+	], [
+		x,
+		-9,
+		-5
+	], .7, mat(0xffc83b, .3, { metalness: .9 }));
+	const jar = (x, h, r, fill, lid) => {
+		add(shelf, new THREE.CylinderGeometry(r, r, h * .72, 24), mat(fill, .7), { p: [
+			x,
+			1.4 + h * .36,
+			0
+		] });
+		add(shelf, lathe([
+			[0, 0],
+			[r * 1.08, 0],
+			[r * 1.12, h * .9],
+			[r * .95, h]
+		], 28, false), new THREE.MeshPhysicalMaterial({
+			color: 0xffffff,
+			transparent: true,
+			opacity: .22,
+			roughness: .05,
+			clearcoat: 1,
+			depthWrite: false
+		}), {
+			p: [
+				x,
+				1.3,
+				0
+			],
+			cast: false
+		});
+		add(shelf, new THREE.CylinderGeometry(r * 1.05, r * 1.05, 1.5, 24), mat(lid, .5), { p: [
+			x,
+			1.8 + h,
+			0
+		] });
+	};
+	jar(-31, 12, 3.8, 0xf2d8a7, 0xc98a4b);
+	jar(-21.5, 15, 4, 9067060, 0xc98a4b);
+	jar(-11.5, 11, 3.8, 0xe9745a, 0xc98a4b);
+	for (let i = 0; i < 4; i++) add(shelf, lathe([
+		[0, 0],
+		[4, 0],
+		[7.4, 1.5],
+		[7.6, 1.8],
+		[3.5, .7],
+		[0, .6]
+	], 36), mat(i % 2 ? 0xfffaf0 : 6272969, .3), { p: [
+		4,
+		1.3 + i * 1.3,
+		0
+	] });
+	for (const [x, c] of [[18, 0xf2b93c], [28, 0xe8674c]]) {
+		add(shelf, lathe([
+			[0, 0],
+			[2.8, 0],
+			[3.7, 1.2],
+			[4, 7],
+			[3.7, 7.1],
+			[3.4, 1.6],
+			[0, 1]
+		], 32), mat(c, .3), { p: [
+			x,
+			1.3,
+			0
+		] });
+		add(shelf, new THREE.TorusGeometry(2.1, .55, 10, 20), mat(c, .3), { p: [
+			x + 4.4,
+			5,
+			0
+		] });
+	}
+	const clock = new THREE.Group();
+	clock.position.set(48, 73, -132);
+	g.add(clock);
+	add(clock, new THREE.CylinderGeometry(13, 13, 3, 56).rotateX(Math.PI / 2), mat(0xef6a50, .4));
+	add(clock, new THREE.CircleGeometry(11.4, 48), new THREE.MeshStandardMaterial({
+		map: createClockTexture(),
+		roughness: .6
+	}), {
+		p: [
+			0,
+			0,
+			1.56
+		],
+		cast: false
+	});
+	const poster = new THREE.Group();
+	poster.position.set(104, 76, -132.6);
+	g.add(poster);
+	add(poster, rbox(37, 49, 2.4, .6), wood);
+	add(poster, new THREE.PlaneGeometry(33, 45), new THREE.MeshStandardMaterial({
+		map: createPosterTexture(),
+		roughness: .75
+	}), {
+		p: [
+			0,
+			0,
+			1.25
+		],
+		cast: false
+	});
+	// ---- chairs and plants ------------------------------------------------------------------------
+	for (const [x, z, r] of [
+		[
+			-46,
+			-73,
+			.1
+		],
+		[
+			34,
+			-74,
+			-.12
+		],
+		[
+			-108,
+			-2,
+			Math.PI / 2 - .08
+		],
+		[
+			108,
+			-4,
+			-Math.PI / 2 + .1
+		]
+	]) {
+		const ch = createChair(cream, mat(0xef7a5e, .9));
+		ch.position.set(x, FLOOR_Y, z);
+		ch.rotation.y = r;
+		g.add(ch);
+	}
+	const p1 = createMonstera(mat(0xfaf0dd, .5));
+	p1.position.set(166, FLOOR_Y, -96);
+	g.add(p1);
+	const p2 = createMonstera(mat(0xef7a5e, .6));
+	p2.position.set(-158, FLOOR_Y, -92);
+	p2.rotation.y = 2;
+	p2.scale.setScalar(.92);
+	g.add(p2);
+	bake(g);
+	let tick = 0;
+	return { update(dt, elapsed) {
+		tick += dt;
+		if (tick > .05) {
+			tick = 0;
+			poseCurtains(elapsed);
+		}
+	} };
+}
+function createChair(wood, cushion) {
+	const g = new THREE.Group();
+	for (const sx of [-1, 1]) {
+		bar(g, [
+			sx * 13,
+			.6,
+			12
+		], [
+			sx * 11.4,
+			20,
+			10
+		], 1.25, wood);
+		bar(g, [
+			sx * 13,
+			.6,
+			-13
+		], [
+			sx * 11.6,
+			21,
+			-11
+		], 1.3, wood);
+		bar(g, [
+			sx * 11.6,
+			21,
+			-11
+		], [
+			sx * 12.6,
+			56,
+			-14.5
+		], 1.3, wood);
+		bar(g, [
+			sx * 12.4,
+			9,
+			11
+		], [
+			sx * 12.4,
+			9,
+			-11.5
+		], .7, wood);
+	}
+	add(g, rbox(29, 2.6, 27, 1.2), wood, { p: [
+		0,
+		21.5,
+		0
+	] });
+	add(g, rbox(26, 3.4, 24, 1.7, 5), cushion, { p: [
+		0,
+		24.2,
+		.5
+	] });
+	// gently bowed back rails
+	for (const [y, r] of [
+		[37, 1.4],
+		[46, 1.4],
+		[55, 2.2]
+	]) {
+		const z = -11 - (y - 21) * .1;
+		const c = new THREE.CatmullRomCurve3([
+			new THREE.Vector3(-12.2, y, z),
+			new THREE.Vector3(0, y + .8, z - 2.4),
+			new THREE.Vector3(12.2, y, z)
+		]);
+		const t = new THREE.TubeGeometry(c, 20, 1, 12);
+		const p = t.attributes.position;
+		for (let i = 0; i < p.count; i++) {
+			const u = p.getX(i) / 12.2;
+			const cy = y + .8 * (1 - u * u);
+			p.setY(i, cy + (p.getY(i) - cy) * r);
+		}
+		t.computeVertexNormals();
+		add(g, t, wood);
+	}
+	return g;
+}
+function createMonstera(potMat) {
+	const g = new THREE.Group();
+	add(g, lathe([
+		[0, 0],
+		[8, 0],
+		[9, 1],
+		[12.4, 17],
+		[12.6, 18.4],
+		[11.4, 18.4],
+		[10.8, 16],
+		[0, 15.6]
+	], 40), potMat);
+	add(g, new THREE.CircleGeometry(11, 28).rotateX(-Math.PI / 2), mat(4862755, 1), {
+		p: [
+			0,
+			16.2,
+			0
+		],
+		cast: false
+	});
+	// heart-shaped split leaf
+	const half = [
+		[0, -1],
+		[3.4, -2.2],
+		[6.2, .2],
+		[3.6, 1.6],
+		[7.4, 3.2],
+		[3.7, 4.4],
+		[7.1, 6.6],
+		[3.3, 7.2],
+		[5.6, 10],
+		[2.4, 10.2],
+		[0, 14.5]
+	];
+	const s = new THREE.Shape();
+	s.moveTo(0, 0);
+	for (const [x, y] of half) s.lineTo(x, y);
+	for (const [x, y] of [...half].reverse().slice(1)) s.lineTo(-x, y);
+	s.closePath();
+	const leafGeo = new THREE.ShapeGeometry(s, 4);
+	const lp = leafGeo.attributes.position;
+	for (let i = 0; i < lp.count; i++) lp.setZ(i, -Math.pow(lp.getY(i) / 14, 2) * 3.6 - Math.abs(lp.getX(i)) * .16);
+	leafGeo.computeVertexNormals();
+	const tones = [
+		3116885,
+		4040034,
+		2521672
+	].map((c) => mat(c, .42, { side: THREE.DoubleSide }));
+	const stem = mat(5020248, .7);
+	for (let i = 0; i < 15; i++) {
+		const a = i * 2.39996;
+		const lean = 6 + i % 5 * 4.2;
+		const h = 34 + i * 7 % 11 * 2.7;
+		const tip = [
+			Math.cos(a) * lean,
+			h,
+			Math.sin(a) * lean
+		];
+		bar(g, [
+			Math.cos(a) * 1.6,
+			15.5,
+			Math.sin(a) * 1.6
+		], tip, .42, stem);
+		add(g, leafGeo, tones[i % 3], {
+			p: tip,
+			r: [
+				.9 + i % 3 * .2,
+				Math.PI / 2 - a,
+				0,
+				"YXZ"
+			],
+			s: 1.05 + i % 4 * .13
+		}).rotation.order = "YXZ";
+	}
+	return g;
+}
+// ---------------------------------------------------------------------------
+// The dining table itself: rounded honey-oak top with a proper lip and turned legs
+// ---------------------------------------------------------------------------
+function buildTable(root, woodTex) {
+	const W = 176, D = 116, H = 5.4, R = 10, B = .9;
+	const { map, bumpMap, roughnessMap } = woodTex;
+	for (const t of [
+		map,
+		bumpMap,
+		roughnessMap
+	]) {
+		t.repeat.set(1 / 88, 1 / 58);
+		t.offset.set(.5, .5);
+	}
+	const topMat = new THREE.MeshPhysicalMaterial({
+		map,
+		bumpMap,
+		bumpScale: 1.6,
+		roughnessMap,
+		roughness: .92,
+		clearcoat: .32,
+		clearcoatRoughness: .34,
+		envMapIntensity: .75
+	});
+	const sideMat = mat(0xcf9152, .55);
+	const w = W / 2 - B, d = D / 2 - B;
+	const s = new THREE.Shape();
+	s.moveTo(-77.1, -57.1);
+	s.lineTo(77.1, -57.1);
+	s.absarc(77.1, -47.1, R, -Math.PI / 2, 0);
+	s.lineTo(w, 47.1);
+	s.absarc(77.1, 47.1, R, 0, Math.PI / 2);
+	s.lineTo(-77.1, d);
+	s.absarc(-77.1, 47.1, R, Math.PI / 2, Math.PI);
+	s.lineTo(-87.1, -47.1);
+	s.absarc(-77.1, -47.1, R, Math.PI, Math.PI * 1.5);
+	const geo = new THREE.ExtrudeGeometry(s, {
+		depth: H - B * 2,
+		bevelEnabled: true,
+		bevelThickness: B,
+		bevelSize: B,
+		bevelSegments: 5,
+		curveSegments: 14
+	});
+	geo.rotateX(-Math.PI / 2);
+	geo.translate(0, -4.5, 0);
+	const slab = new THREE.Mesh(geo, [topMat, sideMat]);
+	slab.castShadow = true;
+	slab.receiveShadow = true;
+	root.add(slab);
+	const g = new THREE.Group();
+	root.add(g);
+	const leg = mat(0xc3854a, .6);
+	add(g, rbox(152, 5.5, 92, 1), leg, { p: [
+		0,
+		-5.4 - 2.7,
+		0
+	] });
+	const legGeo = lathe([
+		[0, 0],
+		[2.6, 0],
+		[3.1, 1.4],
+		[2.7, 3],
+		[3.3, 9],
+		[4.5, 17],
+		[3.5, 20],
+		[4.3, 21.4],
+		[4.3, 23.5],
+		[0, 23.6]
+	], 28);
+	for (const sx of [-1, 1]) for (const sz of [-1, 1]) add(g, legGeo, leg, { p: [
+		sx * (W / 2 - 16),
+		FLOOR_Y,
+		sz * (D / 2 - 16)
+	] });
+	bake(g);
+}
+
+// ════════════════════════════════════════════════════════════════════════════
+//  props.js — ЕДА И ПОСУДА: кружка, блины, книги, карандаши
+// ════════════════════════════════════════════════════════════════════════════
+// ---------------------------------------------------------------------------
+// Breakfast: every dish modelled as a soft, glossy toy version of the real thing
+// ---------------------------------------------------------------------------
+var matte = (color, extra = {}) => new THREE.MeshStandardMaterial({
+	color,
+	roughness: .8,
+	...extra
+});
+var mats = {};
+var once = (key, make) => mats[key] ||= make();
+// Plate with a proper well, raised rim and a painted band. Food rests at y = 0.42.
+// saucer
+// body with softly rounded foot and lip
+// paint bands follow real height
+// handle as a real swept tube
+// coffee with latte art and a foam rim
+// One continuous sheet of syrup: pools on top, rolls over the edge, runs down in uneven drips
+// where the rounded pancake edge begins
+// surface distance covered along this angle
+// syrup pours over the edge
+// berries lie on their sides, tips pointing out, with one on top
+// overlapping layered folds
+// jam inside real glass
+// cloth cap with a ruffled skirt
+// folded paper sails: each one curls from flat paper up to the centre pin
+// icing drapes over the top with an uneven dripping edge
+// sprinkles sit on the icing surface
+// Sunny-side-up egg in a little cast-iron pan, with bacon
+// wavy bacon
+// orange slice on the rim
+// striped straw
+// gable roof
+function createPencil(len, color) {
+	const g = new THREE.Group();
+	const R = .6;
+	add(g, new THREE.CylinderGeometry(R, R, len, 6).rotateZ(-Math.PI / 2), new THREE.MeshPhysicalMaterial({
+		color,
+		roughness: .35,
+		clearcoat: .8,
+		clearcoatRoughness: .15,
+		flatShading: true
+	}));
+	add(g, new THREE.ConeGeometry(R * .97, 2.3, 24).rotateZ(-Math.PI / 2), once("pencilWood", () => matte(0xf3d3a0, { roughness: .75 })), { p: [
+		len / 2 + 1.15,
+		0,
+		0
+	] });
+	add(g, new THREE.ConeGeometry(.2, .76, 16).rotateZ(-Math.PI / 2), matte(color, { roughness: .4 }), { p: [
+		len / 2 + 1.96,
+		0,
+		0
+	] });
+	const x = -len / 2;
+	add(g, lathe([
+		[R * 1.02, 0],
+		[R * 1.08, .12],
+		[R * .98, .28],
+		[R * 1.08, .44],
+		[R * .98, .62],
+		[R * 1.08, .8],
+		[R * 1.08, 1.15],
+		[R * 1, 1.3]
+	], 28).rotateZ(Math.PI / 2), once("ferrule", () => new THREE.MeshStandardMaterial({
+		color: 0xe2bd6a,
+		roughness: .25,
+		metalness: .95,
+		side: THREE.DoubleSide
+	})), { p: [
+		x,
+		0,
+		0
+	] });
+	add(g, new THREE.CapsuleGeometry(R * .94, .8, 8, 24).rotateZ(Math.PI / 2), once("eraser", () => matte(0xff8fa8, { roughness: .85 })), { p: [
+		x - 1.4,
+		0,
+		0
+	] });
+	return bake(g);
+}
+// hollow bowl
+// Boiled egg in a striped cup
+// Little vase of daisies
+function createBook(w, h, d, coverTex, pageColor, spineColor) {
+	const g = new THREE.Group();
+	const cover = new THREE.MeshStandardMaterial({
+		color: spineColor,
+		roughness: .62
+	});
+	const board = Math.min(.22, h * .16);
+	add(g, rbox(w, board, d, board * .45), cover, { p: [
+		0,
+		h / 2 - board / 2,
+		0
+	] });
+	add(g, rbox(w, board, d, board * .45), cover, { p: [
+		0,
+		-h / 2 + board / 2,
+		0
+	] });
+	add(g, new THREE.PlaneGeometry(w * .985, d * .985).rotateX(-Math.PI / 2), new THREE.MeshStandardMaterial({
+		map: coverTex,
+		roughness: .6
+	}), {
+		p: [
+			0,
+			h / 2 + .006,
+			0
+		],
+		cast: false
+	});
+	// spine on -X, ribbed pages on the other sides
+	const spine = new THREE.CylinderGeometry(h / 2, h / 2, d, 20, 1, false, Math.PI, Math.PI).rotateX(Math.PI / 2);
+	spine.scale(.45, 1, 1);
+	add(g, spine, cover, { p: [
+		-w / 2 + .05,
+		0,
+		0
+	] });
+	const c = document.createElement("canvas");
+	c.width = 8;
+	c.height = 64;
+	const x = c.getContext("2d");
+	x.fillStyle = pageColor;
+	x.fillRect(0, 0, 8, 64);
+	for (let y = 0; y < 64; y += 3) {
+		x.fillStyle = `rgba(120,90,50,${.1 + y * 7 % 5 * .03})`;
+		x.fillRect(0, y, 8, 1);
+	}
+	const pt = new THREE.CanvasTexture(c);
+	pt.colorSpace = THREE.SRGBColorSpace;
+	add(g, new THREE.BoxGeometry(w - .5, h - board * 1.6, d - .7), new THREE.MeshStandardMaterial({
+		map: pt,
+		roughness: .95
+	}), { p: [
+		.1,
+		0,
+		0
+	] });
+	return bake(g);
+}
+// Pastel cereal rings and coffee beans: one draw call each
+
+// ════════════════════════════════════════════════════════════════════════════
+//  diorama.js — СТОЛ: расставляет всё по местам
+// ════════════════════════════════════════════════════════════════════════════
+// СТОЛ: кухня, дубовый стол со скатертью и всё, что на нём лежит.
+function buildDiorama(scene, track) {
+	const root = new THREE.Group();
+	scene.add(root);
+	// 1. Sunny kitchen and the oak table
+	const room = buildRoom(root);
+	buildTable(root, createWoodTableTextures());
+	root.add(createRunner());
+	// Colourful thumbtacks holding the runner
+	const tackColors = [
+		0xff4733,
+		0xffbe26,
+		2260223,
+		3066241
+	];
+	const tackGeo = new THREE.SphereGeometry(1, 24, 12, 0, Math.PI * 2, 0, Math.PI / 2);
+	[
+		[-11.2, -53],
+		[19.2, -53],
+		[-11.2, 53],
+		[19.2, 53]
+	].forEach(([x, z], i) => {
+		const tack = new THREE.Mesh(tackGeo, new THREE.MeshPhysicalMaterial({
+			color: tackColors[i],
+			roughness: .3,
+			clearcoat: 1
+		}));
+		tack.scale.set(1.05, .6, 1.05);
+		tack.position.set(x, .08, z);
+		tack.castShadow = true;
+		root.add(tack);
+	});
+	// 2. Cookbook terrace strictly beneath the north straight (hidden if a custom track moves off it)
+	const cookbook = createBook(34, .96, 22, createBookCoverTexture("ЗАВТРАКИ", "#1f7a63", "#ffd778"), "#fbf2de", "#17604e");
+	cookbook.position.set(18, .48, -36);
+	root.add(cookbook);
+	// Everything a wheel can stand on: road and its banks, plus the cookbook next to it
+	function floorAt(x, z) {
+		const near = track.queryNearest(x, z);
+		const y = track.terrainAt(x, z, near);
+		return cookbook.visible && Math.abs(x - 18) < 17 && Math.abs(z + 36) < 11 && near.dist > 5.95 ? Math.max(y, .96) : y;
+	}
+	// Track-overlap-aware breakfast props (auto-hide and drop their collider if a custom track passes through)
+	const propColliders = [];
+	const glowTex = createSoftGlowTexture();
+	// Giant pencils frame the table edges
+	for (const [x, z, len, rotY, color] of [
+		[
+			-52,
+			54,
+			36,
+			-.02,
+			2275443
+		],
+		[
+			2,
+			54.2,
+			46,
+			.015,
+			0xffc021
+		],
+		[
+			52,
+			54,
+			28,
+			.03,
+			2520053
+		],
+		[
+			-26,
+			-54,
+			40,
+			.02,
+			1550768
+		],
+		[
+			28,
+			-54.2,
+			44,
+			-.015,
+			0xff6a9e
+		],
+		[
+			84,
+			16,
+			30,
+			Math.PI / 2 - .02,
+			0xf4503a
+		],
+		[
+			84,
+			-18,
+			28,
+			Math.PI / 2 + .02,
+			0xffa322
+		],
+		[
+			-84,
+			18,
+			32,
+			Math.PI / 2 + .02,
+			8802542
+		],
+		[
+			-84,
+			-16,
+			26,
+			Math.PI / 2 - .02,
+			3128554
+		]
+	]) {
+		const p = createPencil(len, color);
+		p.scale.set(1, 1.25, 1.25);
+		p.position.set(x, .7, z);
+		p.rotation.y = rotY;
+		root.add(p);
+	}
+	// Dust motes in the morning sun
+	const moteCount = 130;
+	const motePositions = new Float32Array(390);
+	const moteBase = [];
+	for (let i = 0; i < moteCount; i++) moteBase.push({
+		x: (Math.random() - .5) * 168,
+		y: 3 + Math.random() * 30,
+		z: (Math.random() - .5) * 110,
+		phase: Math.random() * Math.PI * 2,
+		speed: .4 + Math.random() * .7
+	});
+	const moteGeo = new THREE.BufferGeometry();
+	moteGeo.setAttribute("position", new THREE.BufferAttribute(motePositions, 3));
+	const motes = new THREE.Points(moteGeo, new THREE.PointsMaterial({
+		map: glowTex,
+		color: 0xfff1c9,
+		size: .62,
+		transparent: true,
+		opacity: .55,
+		depthWrite: false,
+		blending: THREE.AdditiveBlending
+	}));
+	motes.frustumCulled = false;
+	root.add(motes);
+	// =========================================================================
+	// INTERACTIVE KNOCKABLE PHYSICS PROPS (synced dynamically from track.config!)
+	// =========================================================================
+	let knockables = [];
+	const knockableGroup = new THREE.Group();
+	root.add(knockableGroup);
+	function syncToTrack() {
+		// 1. Rebuild knockables cleanly from track.config.dominoChains + 3 subtle outer sugar pyramids
+		while (knockableGroup.children.length > 0) knockableGroup.remove(knockableGroup.children[0]);
+		knockables = [];
+		// 2. Automatically hide any breakfast prop whose footprint overlaps the custom track path!
+		for (const p of propColliders) {
+			p.active = !(track.queryNearest(p.x, p.z).dist < 5.4 + p.radius * .68 || track.turntable && Math.hypot(track.turntable.pos.x - p.x, track.turntable.pos.z - p.z) < track.turntable.radius + .6 + p.radius * .8 || track.obstacles.some((o) => o.footprint && Math.hypot(o.footprint.x - p.x, o.footprint.z - p.z) < o.footprint.r + p.radius * .8));
+			p.mesh.visible = p.active;
+			if (p.extraHide) p.extraHide.visible = p.active;
+		}
+		// Also hide the green elevated cookbook if the north track moves far from it
+		const bookNear = track.queryNearest(18, -36);
+		cookbook.visible = bookNear.dist < 16 && bookNear.height > .7;
+		// ...or if a low stretch of road runs through it
+		for (let i = 0; cookbook.visible && i < 280; i++) for (const lat of [
+			-5,
+			0,
+			5
+		]) {
+			const { x, y, z } = track.sampleAt(i / 280, lat).pos;
+			if (Math.abs(x - 18) < 17 && Math.abs(z + 36) < 11 && y + .18 < .9) cookbook.visible = false;
+		}
+	}
+	syncToTrack();
+	function resetKnockables(wall = null) {
+		for (const k of knockables) {
+			if (wall && k.wall !== wall) continue;
+			k.mesh.position.copy(k.initPos);
+			k.mesh.rotation.copy(k.initRot);
+			k.vel.set(0, 0, 0);
+			k.angVel.set(0, 0, 0);
+			k.knocked = false;
+			k.settled = true;
+		}
+	}
+	function update(dt, elapsed) {
+		room.update(dt, elapsed);
+		const arr = moteGeo.attributes.position.array;
+		for (let i = 0; i < moteCount; i++) {
+			const b = moteBase[i];
+			arr[i * 3] = b.x + Math.sin(elapsed * b.speed * .6 + b.phase) * 1.5;
+			arr[i * 3 + 1] = b.y + Math.cos(elapsed * b.speed * .45 + b.phase) * 1;
+			arr[i * 3 + 2] = b.z + Math.sin(elapsed * b.speed * .5 + b.phase * 1.3) * 1.3;
+		}
+		moteGeo.attributes.position.needsUpdate = true;
+	}
+	return {
+		root,
+		floorAt,
+		propColliders,
+		get knockables() {
+			return knockables;
+		},
+		syncToTrack,
+		resetKnockables,
+		update
+	};
+}
+// Gingham runner that lies along the table and drapes over both ends
+function createRunner() {
+	const g = new THREE.Group();
+	const path = [];
+	// [y, z]
+	const edge = [
+		[-13, 59.2],
+		[-9, 58.95],
+		[-5, 58.75],
+		[-2.4, 58.6],
+		[-1.1, 58.4],
+		[-.35, 57.95],
+		[.03, 57.2],
+		[.07, 55.5]
+	];
+	for (const [y, z] of edge) path.push([y, -z]);
+	for (let z = -50; z <= 50; z += 10) path.push([.07, z]);
+	for (const [y, z] of [...edge].reverse()) path.push([y, z]);
+	const strip = (x0, x1, nx, lift, tile) => {
+		const pos = [], uv = [], idx = [];
+		let len = 0;
+		path.forEach(([y, z], i) => {
+			if (i) len += Math.hypot(y - path[i - 1][0], z - path[i - 1][1]);
+			const hang = Math.max(0, -y - .6) / 12.4;
+			for (let j = 0; j <= nx; j++) {
+				const x = x0 + (x1 - x0) * j / nx;
+				const wave = (Math.sin(x * .62) * .75 + Math.sin(x * 1.3 + 1) * .25) * hang;
+				const flat = y > 0 ? lift : 0;
+				pos.push(x * (1 + hang * .015), y + flat, z + Math.sign(z) * (Math.max(0, wave + .6 * hang) + (hang > 0 ? lift : 0)));
+				uv.push((x - x0) / tile, len / tile);
+				if (i < path.length - 1 && j < nx) {
+					const a = i * (nx + 1) + j, b = a + nx + 1;
+					idx.push(a, b, a + 1, a + 1, b, b + 1);
+				}
+			}
+		});
+		const geo = new THREE.BufferGeometry();
+		geo.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3));
+		geo.setAttribute("uv", new THREE.Float32BufferAttribute(uv, 2));
+		geo.setIndex(idx);
+		geo.computeVertexNormals();
+		return geo;
+	};
+	const tex = createGinghamTexture();
+	tex.repeat.set(1, 1);
+	const cloth = new THREE.Mesh(strip(-13, 21, 60, 0, 6.8), new THREE.MeshStandardMaterial({
+		map: tex,
+		roughness: .95,
+		side: THREE.DoubleSide
+	}));
+	cloth.receiveShadow = true;
+	g.add(cloth);
+	const hemMat = new THREE.MeshStandardMaterial({
+		color: 0xfff7e8,
+		roughness: .95,
+		side: THREE.DoubleSide
+	});
+	for (const [a, b] of [[-13.6, -12.6], [20.6, 21.6]]) {
+		const hem = new THREE.Mesh(strip(a, b, 2, .02, 4), hemMat);
+		hem.receiveShadow = true;
+		g.add(hem);
+	}
+	return g;
+}
+
+// ════════════════════════════════════════════════════════════════════════════
+//  picture.js — КАРТИНКА: рисует сцену на экран
+// ════════════════════════════════════════════════════════════════════════════
+// Простая картинка: сцена рисуется на экран как есть.
+// На этапе «Звук и красота» её сменит fx.js: мягкое свечение, размытие вдали и лёгкая виньетка.
+var PostFX = class {
+	static ownAA = false;
+	// сглаживание краёв делает сам браузер
+	constructor(renderer, scene, camera) {
+		this.renderer = renderer;
+		this.scene = scene;
+		this.camera = camera;
+	}
+	setSize(w, h) {
+		this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+		this.renderer.setSize(w, h, false);
+	}
+	update() {}
+	watchPerformance() {}
+	render() {
+		this.renderer.render(this.scene, this.camera);
+	}
+};
+
+// ════════════════════════════════════════════════════════════════════════════
+//  quiet.js — ТИХИЙ ПОМОЩНИК: заменяет то, чего в игре пока нет
+// ════════════════════════════════════════════════════════════════════════════
+// «Тихий помощник». Пока в игре ещё нет звука, искр или кота, вместо них работает он:
+// его можно попросить о чём угодно — он молча ничего не делает, и игра не ломается.
+// Когда на следующем этапе появляется настоящий звук, искры или кот, помощник уступает им место.
+var QUIET = new Proxy(function quiet() {}, {
+	get: (_, key) => key === Symbol.toPrimitive ? () => 0 : QUIET,
+	set: () => true,
+	apply: () => QUIET
+});
+
+// ════════════════════════════════════════════════════════════════════════════
+//  game.js — ИГРА: главный файл — собирает мир и 60 раз в секунду двигает и рисует его
+// ════════════════════════════════════════════════════════════════════════════
+// ИГРА: главный файл. Собирает стол, трассу и машинки и 60 раз в секунду двигает и рисует всё это.
+// Exact scale derived from car bumper-to-bumper length in src/car.js:
+// Front bumper: z = 1.88 + 0.12 = +2.00; Rear bumper: z = -1.84 - 0.11 = -1.95 -> length = 3.95
+var UNIT = 3.95 / 4.1;
+// ~0.9634146
+var WHEELS = [
+	[-1.04, 1.02],
+	[1.04, 1.02],
+	[-1.04, -1.02],
+	[1.04, -1.02]
+];
+// from the middle of the car: sideways, ahead
+var TOTAL_LAPS = PULT.laps;
+var CAM_MODES = [
+	{
+		id: "iso",
+		label: "ИЗО"
+	},
+	{
+		id: "chase",
+		label: "ДИНАМ"
+	},
+	{
+		id: "wide",
+		label: "СТОЛ"
+	}
+];
+// Пульт крутит числа физики. Когда в пульте стоят единицы, машинки едут ровно так, как задумано.
+P.top *= PULT.speed;
+P.acc *= PULT.speed;
+P.turn *= PULT.steering;
+P.turnDrift *= PULT.steering;
+P.cutDist = 1e9;
+// гонки ещё нет: по столу можно кататься где угодно, на дорогу никто не возвращает
+// Трасса этого этапа: что уже стоит на дороге, а чему появляться ещё рано
+function trackConfig() {
+	const cfg = getDefaultTrackConfig();
+	cfg.ramps = [];
+	cfg.boostPads = [];
+	cfg.puddles = [];
+	cfg.turntable = null;
+	cfg.obstacles = [];
+	cfg.bumpers = [];
+	cfg.dominoChains = [];
+	cfg.stars = [];
+	return cfg;
+}
+var ToyRaceGame = class {
+	constructor(canvas, callbacks) {
+		this.canvas = canvas;
+		this.cb = callbacks;
+		this.state = "racing";
+		// гонки пока нет: просто катаемся по столу
+		this.paused = false;
+		// the race and the countdown can be frozen
+		this.picked = makeLivery(PULT.car, PULT.paint);
+		this.shuffleRivals();
+		this.camModeIndex = Math.max(0, CAM_MODES.findIndex((m) => m.id === PULT.camera));
+		this.frameHooks = [];
+		// свои добавки: функции, которые игра вызывает каждый кадр
+		// With post-processing MSAA happens inside its chain, so the canvas itself does not need it.
+		this.renderer = new THREE.WebGLRenderer({
+			canvas,
+			antialias: !PostFX.ownAA,
+			powerPreference: "high-performance"
+		});
+		this.renderer.shadowMap.enabled = true;
+		this.renderer.shadowMap.type = THREE.PCFShadowMap;
+		this.renderer.toneMapping = THREE.NeutralToneMapping;
+		// keeps toy colours true instead of washing them out
+		this.renderer.toneMappingExposure = 1;
+		this.scene = new THREE.Scene();
+		this.scene.background = new THREE.Color(0xa9cfc3);
+		this.scene.fog = new THREE.Fog(0xd8e6d8, 260, 720);
+		this.camera = new THREE.PerspectiveCamera(46, 16 / 9, 3.5, 580);
+		this.cameraPos = new THREE.Vector3(0, 122, 138);
+		this.cameraTarget = new THREE.Vector3(0, 0, 2);
+		this.camera.position.copy(this.cameraPos);
+		this.camera.lookAt(this.cameraTarget);
+		this.fx = new PostFX(this.renderer, this.scene, this.camera);
+		this.sound = QUIET;
+		// звука пока нет
+		this.buildLighting();
+		this.track = createTrack(this.scene, trackConfig());
+		this.diorama = buildDiorama(this.scene, this.track);
+		this.cat = QUIET;
+		// кот ещё спит
+		this.particles = QUIET;
+		// искр и дыма пока нет
+		this.keys = {
+			up: false,
+			down: false,
+			left: false,
+			right: false,
+			drift: false,
+			boost: false
+		};
+		this.touch = {
+			up: false,
+			down: false,
+			left: false,
+			right: false,
+			drift: false,
+			boost: false
+		};
+		this.world = null;
+		this.physTrack = null;
+		this.obstacleCtx = null;
+		// what the obstacles see: cars, unit, events
+		this.carEntries = [];
+		// [{ car, visual, name, livery, lap, lapStartTime, bestLapTime, finishTime, stars, keyAngle, antennaPitch, antennaRoll, prevV }]
+		this.elapsed = 0;
+		this.raceTime = 0;
+		this.countdownTimer = 0;
+		this.lastCountdownStep = -1;
+		this.shakeAmount = 0;
+		this.dominoesKnocked = 0;
+		this.confettiTimer = 0;
+		this.hudTick = 0;
+		this.rafId = null;
+		this.lastTime = 0;
+		this.shadowRadiusCurrent = 112;
+		this.rebuildPhysicsWorld();
+		this.handleResize();
+		window.addEventListener("resize", this.handleResize);
+		window.addEventListener("keydown", this.handleKeyDown, { passive: false });
+		window.addEventListener("keyup", this.handleKeyUp);
+		this.lastTime = performance.now();
+		this.loop(this.lastTime);
+	}
+	// Bright breakfast-time sun from the window side, blue sky fill, warm bounce off the oak.
+	buildLighting() {
+		const pmrem = new THREE.PMREMGenerator(this.renderer);
+		const env = new THREE.Scene();
+		const box = new THREE.BoxGeometry(1, 1, 1);
+		const put = (color, w, h, d, x, y, z, side) => {
+			const m = new THREE.Mesh(box, new THREE.MeshBasicMaterial({
+				color,
+				side: side ?? THREE.FrontSide
+			}));
+			m.scale.set(w, h, d);
+			m.position.set(x, y, z);
+			env.add(m);
+		};
+		const c = (r, g, b) => new THREE.Color(r, g, b);
+		put(c(.62, .72, .7), 100, 60, 100, 0, 18, 0, THREE.BackSide);
+		// sage room
+		put(c(1.15, 1.1, 1), 98, 1, 98, 0, 46, 0);
+		// cream ceiling
+		put(c(.6, .4, .22), 98, 1, 98, 0, -11, 0);
+		// oak bounce
+		// window panes: these are the crisp glints you see on the car paint and glazed dishes
+		for (const [gx, gy] of [
+			[-1, 0],
+			[0, 0],
+			[1, 0],
+			[-1, 1],
+			[0, 1],
+			[1, 1]
+		]) {
+			put(c(7.5, 7.6, 7.8), .6, 9, 8.6, -47, 18 + gy * 10.5, -12 + gx * 10);
+			put(c(5.6, 6, 6.6), 8.6, 9, .6, -14 + gx * 10, 18 + gy * 10.5, -47);
+		}
+		put(c(3, 2.8, 2.5), 26, 1, 16, 14, 44, 20);
+		// soft overhead lamp
+		this.scene.environment = pmrem.fromScene(env, .012).texture;
+		this.scene.environmentIntensity = .5;
+		pmrem.dispose();
+		this.scene.add(new THREE.HemisphereLight(0xdcefff, 0xd9a066, .62));
+		this.sunOffset = new THREE.Vector3(-104, 96, -34);
+		this.sun = new THREE.DirectionalLight(0xffeccb, 2.7);
+		this.sun.position.copy(this.sunOffset);
+		this.sun.castShadow = true;
+		const size = !window.matchMedia("(pointer: coarse)").matches && this.renderer.capabilities.maxTextureSize >= 8192 ? 4096 : 2048;
+		this.sun.shadow.mapSize.set(size, size);
+		this.sun.shadow.radius = 2.4;
+		this.sun.shadow.camera.near = 20;
+		this.sun.shadow.camera.far = 340;
+		this.sun.shadow.camera.left = -112;
+		this.sun.shadow.camera.right = 112;
+		this.sun.shadow.camera.top = 92;
+		this.sun.shadow.camera.bottom = -92;
+		this.sun.shadow.bias = -4e-4;
+		this.sun.shadow.normalBias = .05;
+		this.scene.add(this.sun);
+		this.scene.add(this.sun.target);
+		// Gentle front fill so the sides facing the camera never go muddy
+		const fill = new THREE.DirectionalLight(0xfff8ef, .8);
+		fill.position.set(30, 60, 100);
+		this.scene.add(fill);
+	}
+	nearestPhysIdx(px, pz, track = this.physTrack) {
+		const S = track.S;
+		let best = 0;
+		let bestD = 1e400;
+		for (let i = 0; i < S.length; i++) {
+			const dx = S[i].x - px;
+			const dz = S[i].z - pz;
+			const d = dx * dx + dz * dz;
+			if (d < bestD) {
+				bestD = d;
+				best = i;
+			}
+		}
+		return best;
+	}
+	rebuildPhysicsWorld() {
+		// Remove old car visuals
+		for (const e of this.carEntries) {
+			this.scene.remove(e.visual.root);
+			e.visual.root.traverse((o) => {
+				o.geometry?.dispose();
+			});
+			// free video memory; shared shapes are simply uploaded again
+		}
+		this.carEntries = [];
+		resetAccumulator();
+		// 1. Convert closed smooth spline points (world -> physics units via / UNIT)
+		const pts = this.track.points.map((p) => [p.x / UNIT, p.z / UNIT]);
+		const half = TRACK_HALF_WIDTH / UNIT;
+		// First pass to resolve exact physics indices for ramps
+		const baseTrack = trackFromPoints(pts, half, []);
+		const physRamps = this.track.ramps.map((r) => {
+			const startW = this.track.sampleAt(r.sStart, r.lateral || 0).pos;
+			let best = 0, bestD = 1e400;
+			for (let i = 0; i < baseTrack.S.length; i++) {
+				const dx = baseTrack.S[i].x - startW.x / UNIT;
+				const dz = baseTrack.S[i].z - startW.z / UNIT;
+				const d = dx * dx + dz * dz;
+				if (d < bestD) {
+					bestD = d;
+					best = i;
+				}
+			}
+			return {
+				i: best,
+				len: r.lengthS * this.track.totalLength / UNIT,
+				h: r.height / UNIT,
+				w: r.width * .5 / UNIT
+			};
+		});
+		const gates = this.track.obstacles.filter((o) => o.gate).map((o) => ({
+			i: this.nearestPhysIdx(o.x / UNIT, o.z / UNIT, baseTrack),
+			lat: 0
+		}));
+		this.physTrack = trackFromPoints(pts, half, physRamps, gates);
+		// 2. Map boost pads, butter slicks, and jam/coffee puddles (remember: physics lat is +LEFT = -track.lateral!)
+		const pads = this.track.boostPads.map((bp) => {
+			const wPos = this.track.sampleAt(bp.s, bp.lateral || 0).pos;
+			return {
+				i: this.nearestPhysIdx(wPos.x / UNIT, wPos.z / UNIT),
+				lat: -(bp.lateral || 0) / UNIT
+			};
+		});
+		const slicks = [];
+		const puddles = [];
+		for (const p of this.track.puddles) {
+			const idx = this.nearestPhysIdx(p.x / UNIT, p.z / UNIT);
+			if (p.type === "butter") slicks.push({
+				i: idx,
+				lat: -(p.lateral || 0) / UNIT,
+				r: p.radius / UNIT
+			});
+			else puddles.push({
+				i: idx,
+				r: p.radius / UNIT,
+				hit: (car) => WHEELS.some(([side, ahead]) => {
+					const sin = Math.sin(car.h), cos = Math.cos(car.h);
+					return p.covers(car.x * UNIT + side * cos + ahead * sin, car.z * UNIT - side * sin + ahead * cos);
+				})
+			});
+		}
+		// 3. Build circle colliders: active breakfast props + user bumpers + obstacles + table perimeter circle walls
+		const colliders = [];
+		for (const prop of this.diorama.propColliders) if (prop.active && prop.solid) colliders.push({
+			x: prop.x / UNIT,
+			z: prop.z / UNIT,
+			r: prop.radius / UNIT
+		});
+		for (const b of this.track.bumpers) colliders.push({
+			x: b.pos.x / UNIT,
+			z: b.pos.z / UNIT,
+			r: b.radius / UNIT
+		});
+		// Outer table edges assembled from overlapping circles (step < radius, per spec section 3г)
+		const wallR = 5 / UNIT;
+		const step = 3.8 / UNIT;
+		const bx = 80.5 / UNIT;
+		const bz = 51.5 / UNIT;
+		for (let x = -83.55696202531645; x <= bx; x += step) {
+			colliders.push({
+				x,
+				z: -58.645569620253156,
+				r: wallR
+			});
+			colliders.push({
+				x,
+				z: 58.645569620253156,
+				r: wallR
+			});
+		}
+		for (let z = -53.45569620253164; z <= bz; z += step) {
+			colliders.push({
+				x: -88.74683544303797,
+				z,
+				r: wallR
+			});
+			colliders.push({
+				x: 88.74683544303797,
+				z,
+				r: wallR
+			});
+		}
+		for (const o of this.track.obstacles) for (const q of o.colliders) colliders.push({
+			x: q.x / UNIT,
+			z: q.z / UNIT,
+			r: q.r / UNIT,
+			top: q.top === void 0 ? void 0 : q.top / UNIT
+		});
+		// 4. Ground height function combining track elevation + ramps (returns 0 on flat oak tabletop)
+		const dioramaRef = this.diorama;
+		const physTrackRef = this.physTrack;
+		const groundY = (px, pz, idx) => {
+			const wx = px * UNIT;
+			const wz = pz * UNIT;
+			return dioramaRef.floorAt(wx, wz) / UNIT + rampHeight(physTrackRef, px, pz, idx);
+		};
+		const blocked = this.track.obstacles.filter((o) => !o.footprint).map((o) => this.nearestPhysIdx(o.x / UNIT, o.z / UNIT));
+		// 5. Create world with event hook for sound, particles, shake & laps!
+		this.world = createWorld(this.physTrack, {
+			groundY,
+			colliders,
+			pads,
+			slicks,
+			puddles,
+			emit: (name, car, val) => this.handlePhysicsEvent(name, car, val),
+			dropAt: (idx) => {
+				const N = this.physTrack.N;
+				for (const b of blocked) {
+					const d = (idx - b + N * 1.5) % N - N / 2;
+					if (d > -7 && d < 5) return (b - 9 + N) % N;
+				}
+				return idx;
+			},
+			touch: (car, dt) => {
+				this.track.turntable?.touch(car, dt, UNIT, this.handleTrayEnter);
+				for (const o of this.track.obstacles) o.touch(car, dt, this.obstacleCtx);
+			}
+		});
+		this.obstacleCtx = {
+			unit: UNIT,
+			cars: this.world.cars,
+			active: false,
+			event: (name, at, car) => this.handleObstacleEvent(name, at, car),
+			squash: (car) => {
+				this.squashedBy = "toast";
+				squash(this.world, car);
+				this.squashedBy = null;
+			}
+		};
+		for (const o of this.track.obstacles) o.reset();
+		this.track.turntable?.reset();
+		// 6. Spawn 3 AI rivals FIRST (slots 0, 1, 2) and player LAST (slot 3), per spec section 3 & 6!
+		const picked = this.picked;
+		CARS.find((c) => c.id === picked.kind).paint;
+		// Rivals wear their own colours; whoever clashes with the player takes the paint the player left
+		// соперников пока нет: на столе одна машинка
+		const ordered = [...[], picked];
+		// player last!
+		ordered.forEach((livery, slot) => {
+			const isPlayer = slot === ordered.length - 1;
+			const car = createCar(this.world, slot, isPlayer);
+			if (!isPlayer) car.dodge = true;
+			// AI dodges Рыжик's paw hazard!
+			const visual = createToyCar(livery, isPlayer);
+			this.scene.add(visual.root);
+			const entry = {
+				car,
+				visual,
+				livery,
+				name: isPlayer ? `${PULT.player || "ТЫ"} (${livery.name})` : `${livery.name} #${livery.num}`,
+				lap: 1,
+				lapStartTime: 0,
+				bestLapTime: null,
+				finishTime: null,
+				stars: 0,
+				keyAngle: 0,
+				antennaPitch: 0,
+				antennaRoll: 0,
+				prevV: 0
+			};
+			this.carEntries.push(entry);
+			const a = animateBody(this.world, car, .016, this.elapsed);
+			this.applyBodyVisual(entry, a, .016);
+		});
+	}
+	getEntry(car) {
+		return this.carEntries[car.slot];
+	}
+	handlePhysicsEvent(name, car, value) {
+		const isPlayer = car.isPlayer && this.state === "racing";
+		const wx = car.x * UNIT;
+		const wy = car.y * UNIT + ROAD_Y_OFFSET;
+		const wz = car.z * UNIT;
+		if (name === "nitro") {
+			if (isPlayer) this.sound.playBoost();
+			this.particles.burst(wx, wy + .4, wz, 8, [55807, 0xfff5aa], 6, .75, .35);
+		} else if (name === "pad") {
+			if (isPlayer) {
+				this.sound.playBoost();
+				this.shakeAmount = Math.max(this.shakeAmount, .3);
+				this.cb.onBanner?.("БУСТ!");
+			}
+			this.particles.burst(wx, wy + .45, wz, 14, [
+				61695,
+				0xffe838,
+				0xff2a85
+			], 9, .85, .48);
+		} else if (name === "jump") {
+			if (isPlayer) {
+				this.sound.playJump();
+				this.cb.onBanner?.("ПРЫЖОК!");
+			}
+			this.particles.burst(wx, wy + .3, wz, 8, [0xffe076, 0xffffff], 6, .7, .4);
+		} else if (name === "land") {
+			if (isPlayer && value > 4) {
+				this.sound.playLand();
+				this.shakeAmount = Math.max(this.shakeAmount, Math.min(.38, value * .025));
+			}
+			this.particles.smoke.ring(wx, wy + .3, wz, 14, {
+				speed: 9,
+				size: 1,
+				grow: 2.6,
+				life: .6,
+				alpha: .6,
+				color: 0xfff3df
+			});
+		} else if (name === "bump") {
+			if (isPlayer || this.state === "racing") {
+				if (car.isPlayer || Math.hypot(car.x - this.world.player.x, car.z - this.world.player.z) < 4) {
+					this.sound.playBump(Math.min(1.6, value / 8));
+					this.shakeAmount = Math.max(this.shakeAmount, Math.min(.34, value * .022));
+				}
+			}
+			this.particles.burst(wx, wy + .8, wz, 9, [0xffffff, 0xffd026], 7.5, .68, .38);
+		} else if (name === "wall") {
+			if (isPlayer) {
+				this.sound.playBump(Math.min(1.5, value / 9));
+				this.shakeAmount = Math.max(this.shakeAmount, Math.min(.28, value * .02));
+			}
+			this.particles.burst(wx, wy + .7, wz, 6, [0xffd026, 0xffffff], 5.5, .58, .35);
+		} else if (name === "slick") {
+			if (isPlayer) this.cb.onBanner?.("СКОЛЬЗКО!");
+			this.particles.burst(wx, wy + .25, wz, 8, [0xffe466, 0xfff5aa], 5, .75, .36);
+		} else if (name === "squash") {
+			if (isPlayer) {
+				this.sound.playCatSwat();
+				this.shakeAmount = .58;
+				this.cb.onBanner?.(this.squashedBy === "toast" ? "ТОСТ НА КРЫШУ!" : "ЛАПА КОТА!");
+			} else if (this.state === "racing") this.sound.playBump(1.2);
+			this.particles.burst(wx, wy + .9, wz, 18, [
+				0xffbe26,
+				0xfff0d4,
+				0xec8d32,
+				0xff5a3d
+			], 10, .88, .52);
+		} else if (name === "pop") {
+			if (isPlayer) this.sound.playBoing();
+			this.particles.burst(wx, wy + .5, wz, 10, [0xfff8e6, 0xffe066], 7, .72, .4);
+		} else if (name === "rescue") {
+			if (isPlayer) this.cb.onBanner?.("НА ТРАССУ!");
+			this.particles.burst(wx, wy + .8, wz, 10, [0xfff6d6, 0xffbe26], 6, .75, .45);
+		} else if (name === "cut") {
+			if (isPlayer) this.cb.onBanner?.("НЕ СРЕЗАЙ!");
+		}
+	}
+	// Breakfast obstacles: sound, crumbs and a short banner for the player
+	handleObstacleEvent(name, at, car) {
+		const racing = this.state === "racing";
+		const mine = racing && car && car.isPlayer;
+		const pl = this.world.player;
+		const close = racing && Math.hypot(at.x - pl.x * .9634146341463415, at.z - pl.z * .9634146341463415) < 34;
+		const p = this.particles;
+		if (name === "sugar") {
+			if (close) this.sound.playSugar();
+			if (mine) {
+				this.shakeAmount = Math.max(this.shakeAmount, .42);
+				this.cb.onBanner?.("САХАР ВДРЕБЕЗГИ!");
+			}
+			p.burst(at.x, at.y + 1.4, at.z, 26, [
+				0xffffff,
+				0xfff4dc,
+				0xf3e6cc
+			], 10, .7, .7);
+			p.smoke.ring(at.x, at.y + .6, at.z, 14, {
+				speed: 8,
+				size: 1.2,
+				grow: 3,
+				life: .7,
+				alpha: .6,
+				color: 0xffffff
+			});
+		} else if (name === "jelly") {
+			if (close) this.sound.playBoing();
+			if (mine) this.cb.onBanner?.("БОЙНГ!");
+			p.burst(at.x, at.y, at.z, 10, [0xff6f8f, 0xffffff], 7, .7, .45);
+		} else if (name === "tea") {
+			if (close) this.sound.playThwack();
+			if (mine) {
+				this.shakeAmount = Math.max(this.shakeAmount, .4);
+				this.cb.onBanner?.("ШЛЁП ПАКЕТИКОМ!");
+			}
+			p.burst(at.x, at.y, at.z, 14, [
+				9062943,
+				0xc98a4a,
+				0xfdf3dc
+			], 8, .6, .5);
+		} else if (name === "toastFly") {
+			if (close) this.sound.playToaster();
+			p.smoke.ring(at.x, at.y, at.z, 8, {
+				speed: 4,
+				size: .8,
+				grow: 2.4,
+				life: .7,
+				alpha: .4,
+				color: 0xffffff
+			});
+		} else if (name === "toastLand") {
+			if (close) this.sound.playLand();
+			p.burst(at.x, at.y, at.z, 10, [
+				0xc98436,
+				0xf0c98a,
+				0x9a5a20
+			], 6, .6, .45);
+		} else if (name === "toastHit") {
+			if (mine) {
+				this.sound.playBump(.9);
+				this.shakeAmount = Math.max(this.shakeAmount, .24);
+				this.cb.onBanner?.("ХРУСТЬ!");
+			}
+			p.burst(at.x, at.y, at.z, 14, [
+				0xc98436,
+				0xf0c98a,
+				0x9a5a20
+			], 9, .7, .5);
+		} else if (name === "fan") {
+			if (mine) {
+				this.sound.playWind();
+				this.cb.onBanner?.("СДУВАЕТ!");
+			}
+		}
+	}
+	handleTrayEnter = (car) => {
+		if (this.state !== "racing") return;
+		this.particles.burst(car.x * UNIT, car.y * UNIT + ROAD_Y_OFFSET + .4, car.z * UNIT, 8, [
+			0xe3b36d,
+			0xffc83b,
+			0xfff5df
+		], 6, .6, .4);
+		if (!car.isPlayer || this.elapsed - (this.lastSpin ?? -9) < 1.2) return;
+		this.lastSpin = this.elapsed;
+		this.sound.playSpin();
+		this.cb.onBanner?.("КАРУСЕЛЬ!");
+	};
+	updateShadowFollow(dt) {
+		const mode = CAM_MODES[this.camModeIndex].id;
+		const wide = this.state === "title" || this.state === "builder" || mode === "wide";
+		const pl = this.world?.player;
+		const tx = wide || !pl ? 0 : pl.x * UNIT;
+		const tz = wide || !pl ? 0 : pl.z * UNIT;
+		const targetHalf = wide ? 112 : 62;
+		this.sun.target.position.x += (tx - this.sun.target.position.x) * Math.min(1, dt * 6);
+		this.sun.target.position.z += (tz - this.sun.target.position.z) * Math.min(1, dt * 6);
+		this.sun.position.copy(this.sun.target.position).add(this.sunOffset);
+		if (Math.abs(this.shadowRadiusCurrent - targetHalf) > .5) {
+			this.shadowRadiusCurrent += (targetHalf - this.shadowRadiusCurrent) * Math.min(1, dt * 5);
+			const r = this.shadowRadiusCurrent;
+			this.sun.shadow.camera.left = -r;
+			this.sun.shadow.camera.right = r;
+			this.sun.shadow.camera.top = r * .82;
+			this.sun.shadow.camera.bottom = -r * .82;
+			this.sun.shadow.camera.updateProjectionMatrix();
+		}
+	}
+	// More cars in the garage than places on the grid: rivals are drawn anew each time the menu opens
+	shuffleRivals() {
+		this.rivalOrder = CARS.map((c) => [Math.random(), c]).sort((a, b) => a[0] - b[0]).map((q) => q[1]);
+	}
+	selectCar(carId, paintId) {
+		this.picked = makeLivery(carId, paintId);
+		this.rebuildPhysicsWorld();
+	}
+	cycleCamera() {
+		this.camModeIndex = (this.camModeIndex + 1) % CAM_MODES.length;
+		this.cb.onCamChange?.(CAM_MODES[this.camModeIndex]);
+	}
+	respawnPlayerOnTrack() {
+		if (this.state !== "racing" || !this.world?.player) return;
+		rescue(this.world, this.world.player);
+	}
+	setTouch(name, active) {
+		if (name in this.touch) this.touch[name] = active;
+	}
+	handleResize = () => {
+		const w = this.canvas.clientWidth || window.innerWidth;
+		const h = this.canvas.clientHeight || window.innerHeight;
+		this.fx.setSize(w, h);
+		this.camera.aspect = w / h;
+		this.camera.updateProjectionMatrix();
+	};
+	handleKeyDown = (e) => {
+		const code = e.code;
+		if (this.cb.onKey?.(e)) return;
+		// typed into a dialog, or handled by the menus
+		if (!this.paused && [
+			"ArrowUp",
+			"ArrowDown",
+			"ArrowLeft",
+			"ArrowRight",
+			"Space"
+		].includes(code)) e.preventDefault();
+		this.sound.unlock();
+		if (code === "KeyW" || code === "ArrowUp") this.keys.up = true;
+		if (code === "KeyS" || code === "ArrowDown") this.keys.down = true;
+		if (code === "KeyA" || code === "ArrowLeft") this.keys.left = true;
+		if (code === "KeyD" || code === "ArrowRight") this.keys.right = true;
+		if (code === "Space") this.keys.drift = true;
+		if (code === "ShiftLeft" || code === "ShiftRight") this.keys.boost = true;
+		if (!e.repeat) {
+			if (code === "KeyV" && !this.paused) this.cycleCamera();
+			if (code === "KeyR" && !this.paused && this.state === "racing") this.respawnPlayerOnTrack();
+		}
+	};
+	handleKeyUp = (e) => {
+		const code = e.code;
+		if (code === "KeyW" || code === "ArrowUp") this.keys.up = false;
+		if (code === "KeyS" || code === "ArrowDown") this.keys.down = false;
+		if (code === "KeyA" || code === "ArrowLeft") this.keys.left = false;
+		if (code === "KeyD" || code === "ArrowRight") this.keys.right = false;
+		if (code === "Space") this.keys.drift = false;
+		if (code === "ShiftLeft" || code === "ShiftRight") this.keys.boost = false;
+	};
+	getPlayerInput() {
+		return {
+			left: this.keys.left || this.touch.left,
+			right: this.keys.right || this.touch.right,
+			gas: this.keys.up || this.touch.up,
+			brake: this.keys.down || this.touch.down,
+			drift: false,
+			// дрифт и турбо появятся на этапе «Трюки»
+			nitro: false
+		};
+	}
+	// Secondary decorative interactions triggered strictly from physics positions (never alters car velocity!)
+	updateSecondaryEffects(dt) {
+		for (const entry of this.carEntries) {
+			const c = entry.car;
+			const wx = c.x * UNIT;
+			const wy = c.y * UNIT + ROAD_Y_OFFSET;
+			const wz = c.z * UNIT;
+			const wvx = c.vx * UNIT;
+			const wvz = c.vz * UNIT;
+			const grounded = c.y - this.world.groundY(c.x, c.z, c.idx) < .3;
+			// Golden collectible stars (score + sparkle chime!)
+			for (const sp of this.track.starPickups) {
+				if (!sp.active) continue;
+				const dx = wx - sp.pos.x;
+				const dy = wy + .85 - sp.pos.y;
+				const dz = wz - sp.pos.z;
+				if (dx * dx + dy * dy + dz * dz < 8.41) {
+					sp.active = false;
+					sp.respawnTimer = 5.5;
+					sp.mesh.visible = false;
+					sp.ring.visible = false;
+					entry.stars += 1;
+					if (c.isPlayer && this.state === "racing") this.sound.playStar();
+					this.particles.burst(sp.pos.x, sp.pos.y, sp.pos.z, 14, [
+						0xffd026,
+						0xfff8cf,
+						0xff6b2b
+					], 8.5, .85, .55);
+				}
+			}
+			// Knockable dominoes & sugar cubes (decorative reaction!)
+			for (const k of this.diorama.knockables) {
+				const dx = k.mesh.position.x - wx;
+				const dz = k.mesh.position.z - wz;
+				const dy = Math.abs(k.mesh.position.y - (wy + .8));
+				const minD = k.radius + 1.35;
+				if (dy < 2.2 && dx * dx + dz * dz < minD * minD) {
+					const d = Math.hypot(dx, dz) || 1;
+					const spd = Math.max(10, Math.abs(c.v));
+					k.vel.set(dx / d * spd * .72 + wvx * .45, 3.6 + Math.random() * 4.5, dz / d * spd * .72 + wvz * .45);
+					k.angVel.set((Math.random() - .5) * 14, (Math.random() - .5) * 10, (Math.random() - .5) * 14);
+					if (!k.knocked) {
+						k.knocked = true;
+						if (this.state === "racing" && c.isPlayer && k.kind === "domino") this.dominoesKnocked++;
+						if (this.state === "racing" && c.isPlayer) this.sound.playDominoClack(spd / 16);
+						this.particles.burst(k.mesh.position.x, k.mesh.position.y, k.mesh.position.z, 5, [0xfff5df, 0xffbe26], 5, .5, .35);
+					}
+					k.settled = false;
+				}
+			}
+			// Decorative drift sparks, splashes & nitro exhaust sparks
+			const nfX = Math.sin(c.h), nfZ = Math.cos(c.h);
+			const nrX = -nfZ, nrZ = nfX;
+			const offRoad = !c.deck && Math.abs(c.lat) > this.physTrack.half + .9;
+			if (grounded && c.flat <= 0 && c.slip > 4.5 && c.v > 6) for (const sx of [-.95, .95]) {
+				const tx = wx + nrX * sx - nfX * 1.15;
+				const tz = wz + nrZ * sx - nfZ * 1.15;
+				if (!offRoad && Math.random() < dt * 42) this.particles.smoke.puff(tx, wy + .4, tz, {
+					vx: wvx * .22 + (Math.random() - .5) * 2,
+					vy: .9 + Math.random(),
+					vz: wvz * .22 + (Math.random() - .5) * 2,
+					size: .8,
+					grow: 2.7,
+					life: .75,
+					alpha: .5,
+					color: c.slick > 0 ? 0xffe9a0 : 0xffffff
+				});
+				if (Math.random() < .25) this.particles.emit({
+					x: tx,
+					y: wy + .22,
+					z: tz,
+					vx: -nfX * 4 + (Math.random() - .5) * 3,
+					vy: 1.5 + Math.random() * 3,
+					vz: -nfZ * 4 + (Math.random() - .5) * 3,
+					color: c.slick > 0 ? 0xffe466 : 0xffc23a,
+					scale: .6,
+					life: .24,
+					grav: 12
+				});
+			}
+			if (c.wet && grounded && Math.abs(c.v) > 4 && Math.random() < .5) {
+				const pud = this.track.puddles.reduce((a, b) => Math.hypot(b.x - wx, b.z - wz) < Math.hypot(a.x - wx, a.z - wz) ? b : a);
+				this.particles.emit({
+					x: wx + (Math.random() - .5) * 1.5,
+					y: wy + .22,
+					z: wz + (Math.random() - .5) * 1.5,
+					vx: -nfX * 3 + (Math.random() - .5) * 4,
+					vy: 2.5 + Math.random() * 3,
+					vz: -nfZ * 3 + (Math.random() - .5) * 4,
+					color: pud.type === "coffee" ? 8012570 : 0xd61e52,
+					scale: .8,
+					life: .34,
+					grav: 16
+				});
+			}
+			if (c.nos && Math.random() < .85) this.particles.emit({
+				x: wx - nfX * 2.1 + (Math.random() - .5) * .5,
+				y: wy + .45,
+				z: wz - nfZ * 2.1 + (Math.random() - .5) * .5,
+				vx: -nfX * 9 + (Math.random() - .5) * 2,
+				vy: 1 + Math.random() * 2,
+				vz: -nfZ * 9 + (Math.random() - .5) * 2,
+				color: [
+					55807,
+					0xffe838,
+					0xff4733
+				][Math.random() * 3 | 0],
+				scale: .9,
+				life: .2,
+				grav: 2
+			});
+			// Flour dust when a car leaves the road
+			if (offRoad && grounded && Math.abs(c.v) > 4 && Math.random() < dt * 34) this.particles.smoke.puff(wx - nfX * 1.4 + (Math.random() - .5) * 1.6, wy + .2, wz - nfZ * 1.4 + (Math.random() - .5) * 1.6, {
+				vx: wvx * .15,
+				vy: .8,
+				vz: wvz * .15,
+				size: .8,
+				grow: 2.4,
+				life: .6,
+				alpha: .4,
+				color: 0xfff0d2
+			});
+			if (offRoad && grounded && Math.abs(c.v) > 4 && Math.random() < .12) this.particles.emit({
+				x: wx + (Math.random() - .5) * 1.4,
+				y: wy,
+				z: wz + (Math.random() - .5) * 1.4,
+				vx: -nfX * 2 + (Math.random() - .5) * 2.5,
+				vy: 1.4 + Math.random() * 2,
+				vz: -nfZ * 2 + (Math.random() - .5) * 2.5,
+				color: 0xd9b37c,
+				scale: .7,
+				life: .3,
+				grav: 10
+			});
+		}
+	}
+	applyBodyVisual(entry, a, dt) {
+		const c = entry.car;
+		const v = entry.visual;
+		const tray = this.track.turntable?.cover(c.x * .9634146341463415, c.z * .9634146341463415) || 0;
+		const onRoad = c.deck || Math.abs(c.lat) <= this.physTrack.half + .9;
+		// The road is a slab on the table: ease the car down over the kerb instead of dropping it
+		const yVisOff = THREE.MathUtils.lerp(ROAD_Y_OFFSET, .04, (1 - tray) * THREE.MathUtils.smoothstep(Math.abs(c.lat), this.physTrack.half + .1, this.physTrack.half + 1.5));
+		const groundP = this.world.groundY(c.x, c.z, c.idx);
+		// Lean with the slope under the wheels (ramps, raised road, its banks)
+		let tiltX = 0, tiltZ = 0;
+		if (c.y - groundP < .2 && c.flat <= 0) {
+			const g = this.world.groundY, sx = Math.sin(c.h), cz = Math.cos(c.h), d = 1.25, e = .95;
+			const rise = (ax, az) => {
+				const q = g(c.x + ax, c.z + az, c.idx) - groundP;
+				return Math.abs(q) > .75 ? 0 : q;
+			};
+			tiltX = -Math.atan2(rise(sx * d, cz * d) - rise(-sx * d, -cz * d), d * 2);
+			tiltZ = Math.atan2(rise(cz * e, -sx * e) - rise(-cz * e, sx * e), e * 2);
+		}
+		const ease = Math.min(1, dt * 14);
+		entry.tiltX = (entry.tiltX || 0) + (tiltX - (entry.tiltX || 0)) * ease;
+		entry.tiltZ = (entry.tiltZ || 0) + (tiltZ - (entry.tiltZ || 0)) * ease;
+		v.root.position.set(a.x * UNIT, a.y * UNIT + yVisOff, a.z * UNIT);
+		v.root.rotation.set(entry.tiltX, a.rotY, entry.tiltZ, "YXZ");
+		v.root.scale.set(a.scaleXZ, a.scaleY, a.scaleXZ);
+		v.root.visible = a.visible;
+		v.bodyPivot.rotation.set(a.pitchX, 0, a.rollZ);
+		v.bodyPivot.scale.set(1, 1, 1);
+		for (const w of v.wheels) w.rotation.x = a.wheelSpinX;
+		for (const fp of v.frontSteerPivots) fp.rotation.y = a.frontWheelY;
+		// Signature spinning brass wind-up key + wobbly antenna!
+		entry.keyAngle += (2.4 + Math.abs(c.v) * .45 + (c.boost > 0 ? 18 : 0)) * dt;
+		v.windUpKey.rotation.z = entry.keyAngle;
+		const dv = (c.v - entry.prevV) / Math.max(dt, .008);
+		entry.prevV = c.v;
+		entry.antennaPitch += ((a.flame ? -.55 : -THREE.MathUtils.clamp(dv * .015, -.45, .45)) - entry.antennaPitch) * Math.min(1, dt * 8);
+		entry.antennaRoll += (c.yaw * .14 - entry.antennaRoll) * Math.min(1, dt * 8);
+		v.antennaPivot.rotation.set(entry.antennaPitch, 0, entry.antennaRoll);
+		if (v.pop) v.pop.position.y += ((a.flame || c.boost > 0 ? .36 : 0) - v.pop.position.y) * Math.min(1, dt * 12);
+		// toast jumps on turbo
+		v.brakeMat.emissiveIntensity = c.brake > 0 || c.drift ? 3.4 : .5;
+		const glow = a.flame || c.boost > 0 ? .8 : 0;
+		v.underglowMat.opacity += (glow - v.underglowMat.opacity) * Math.min(1, dt * 10);
+		v.underglow.visible = v.underglowMat.opacity > .01;
+		v.underglow.scale.setScalar(a.flame || c.boost > 0 ? 1.28 : 1);
+		if (v.nitroFlames) for (let i = 0; i < v.nitroFlames.length; i++) {
+			const fl = v.nitroFlames[i];
+			fl.visible = a.flame || c.boost > 0;
+			if (fl.visible) {
+				const flick = .85 + Math.sin(this.elapsed * 65 + i * 2 + c.slot) * .28;
+				fl.scale.set(.9 + Math.random() * .25, .9 + Math.random() * .25, flick * 1.15);
+			}
+		}
+		// Skid marks strictly on plain dry asphalt when animateBody signals skid!
+		if (a.skid && onRoad && !c.deck && !this.track.isOnStartStrip(c.idx / this.physTrack.N) && c.wet === false && c.slick <= 0) {
+			const nfX = Math.sin(c.h), nfZ = Math.cos(c.h);
+			const nrX = -nfZ, nrZ = nfX;
+			const last = entry.lastSkid ||= {
+				x: 1e9,
+				z: 1e9
+			};
+			const mx = a.x * UNIT - last.x, mz = a.z * UNIT - last.z;
+			if (mx * mx + mz * mz > .27) {
+				// evenly spaced marks read as one continuous streak
+				const dir = Math.atan2(c.vx, c.vz);
+				const gap = Math.hypot(mx, mz);
+				const len = gap < 2.2 ? gap * 1.06 : .66;
+				// stretch to meet the previous mark
+				last.x = a.x * UNIT;
+				last.z = a.z * UNIT;
+				for (const sx of [-.95, .95]) this.particles.addSkid(a.x * UNIT + nrX * sx - nfX * 1.1, a.y * UNIT + yVisOff, a.z * UNIT + nrZ * sx - nfZ * 1.1, dir, 1973542, len);
+			}
+		}
+		// Project shadow, underglow & player ring directly down onto ground surface
+		const airH = Math.max(0, (c.y - groundP) * UNIT);
+		const ringClear = onRoad ? .115 : .05;
+		v.shadowDisc.position.y = ringClear - .02 - airH / Math.max(.16, a.scaleY);
+		v.shadowDisc.scale.setScalar(Math.max(.45, 1 - airH * .12));
+		v.shadowMat.opacity = Math.max(.16, .5 - airH * .08);
+		v.underglow.position.y = ringClear - .01 - airH / Math.max(.16, a.scaleY);
+		if (v.playerRing) {
+			v.playerRing.position.y = ringClear - airH / Math.max(.16, a.scaleY);
+			v.playerRing.scale.setScalar(1 + Math.sin(this.elapsed * 5.2) * .06);
+		}
+	}
+	getStandings() {
+		// Spec section 3е: sort by c.prog descending (finished cars sorted by finish time first)
+		return [...this.carEntries].sort((a, b) => {
+			if (a.car.finished && b.car.finished) return a.finishTime - b.finishTime;
+			if (a.car.finished) return -1;
+			if (b.car.finished) return 1;
+			return b.car.prog - a.car.prog;
+		});
+	}
+	buildHudPayload() {
+		const standings = this.getStandings();
+		const pl = this.world.player;
+		const pe = this.getEntry(pl);
+		const sNode = this.physTrack.S[pl.idx];
+		const wrongWay = this.state === "racing" && Math.sin(pl.h) * sNode.tx + Math.cos(pl.h) * sNode.tz < -.35 && pl.v > 3.5;
+		return {
+			place: standings.findIndex((e) => e.car.isPlayer) + 1,
+			cars: standings.length,
+			lap: pe.lap,
+			totalLaps: TOTAL_LAPS,
+			time: this.raceTime,
+			speedKmh: Math.round(Math.abs(pl.v) * 4.4),
+			boostEnergy: pl.nitro,
+			boostActive: pl.nos || pl.boost > 0,
+			stars: pe.stars,
+			wrongWay,
+			offTrack: !pl.deck && Math.abs(pl.lat) > this.physTrack.half + .9,
+			racers: this.carEntries.map((e) => ({
+				x: e.car.x * UNIT,
+				z: e.car.z * UNIT,
+				hex: e.livery.bodyHex,
+				isPlayer: e.car.isPlayer
+			}))
+		};
+	}
+	updateCamera(dt) {
+		const pl = this.world?.player;
+		if (!pl) return;
+		const px = pl.x * UNIT;
+		const py = pl.y * UNIT;
+		const pz = pl.z * UNIT;
+		const desiredPos = new THREE.Vector3();
+		const desiredTarget = new THREE.Vector3();
+		let desiredFov = 30;
+		const racingState = this.state === "racing" || this.state === "countdown";
+		if (this.state === "builder") {
+			desiredPos.set(0, 146, 52);
+			desiredTarget.set(0, 0, 2);
+			desiredFov = 46;
+		} else if (this.state === "title") {
+			const sway = Math.sin(this.elapsed * .2) * 12;
+			const wideScreen = this.camera.aspect > 1.1;
+			desiredPos.set((wideScreen ? -34 : 0) + sway * .7, 74, (wideScreen ? 118 : 178) + Math.cos(this.elapsed * .18) * 5);
+			desiredTarget.set(wideScreen ? -20 : 4, 0, -16);
+			desiredFov = 42;
+		} else if (this.state === "finished") {
+			const a = this.elapsed * .65;
+			desiredPos.set(px + Math.cos(a) * 19, py + 14, pz + Math.sin(a) * 19);
+			desiredTarget.set(px, py + 1, pz);
+			desiredFov = 30;
+		} else {
+			const mode = CAM_MODES[this.camModeIndex].id;
+			const leadX = pl.vx * UNIT * .24;
+			const leadZ = pl.vz * UNIT * .24;
+			if (mode === "iso") {
+				desiredPos.set(px + leadX - 11, py + 32, pz + leadZ + 35);
+				desiredTarget.set(px + leadX * .72, py + .6, pz + leadZ * .72);
+				desiredFov = 29 + (pl.boost > 0 ? 4.5 : 0);
+			} else if (mode === "chase") {
+				const backX = -Math.sin(pl.h) * 21;
+				const backZ = -Math.cos(pl.h) * 21;
+				desiredPos.set(px + backX, py + 17, pz + backZ);
+				desiredTarget.set(px + Math.sin(pl.h) * 7, py + .8, pz + Math.cos(pl.h) * 7);
+				desiredFov = 35 + (pl.boost > 0 ? 5 : 0);
+			} else {
+				desiredPos.set(0, 136, 148);
+				desiredTarget.set(0, 0, 1);
+				desiredFov = 47;
+			}
+		}
+		// Upright phones see a narrow slice of the table: step the camera back so the road ahead stays in view
+		const tableView = this.state === "builder" || racingState && CAM_MODES[this.camModeIndex].id === "wide";
+		this.scene.fog.near = 260;
+		if (tableView || racingState) {
+			const back = Math.min(tableView ? 2.7 : 1.6, Math.max(1, (tableView ? 1.45 : .95) / this.camera.aspect));
+			desiredPos.sub(desiredTarget).multiplyScalar(back).add(desiredTarget);
+			this.scene.fog.near = 260 * back;
+			// stepping back must not haze the table
+		}
+		const lerpRate = this.state === "title" ? 1.8 : 5.2;
+		this.cameraPos.lerp(desiredPos, Math.min(1, dt * lerpRate));
+		this.cameraTarget.lerp(desiredTarget, Math.min(1, dt * lerpRate * 1.2));
+		this.shakeAmount *= Math.exp(-9 * dt);
+		const sx = (Math.random() - .5) * this.shakeAmount * 1.4;
+		const sy = (Math.random() - .5) * this.shakeAmount * 1.2;
+		this.camera.position.set(this.cameraPos.x + sx, this.cameraPos.y + sy, this.cameraPos.z);
+		this.camera.lookAt(this.cameraTarget);
+		if (Math.abs(this.camera.fov - desiredFov) > .05) {
+			this.camera.fov += (desiredFov - this.camera.fov) * Math.min(1, dt * 6);
+			this.camera.updateProjectionMatrix();
+		}
+	}
+	loop = (now) => {
+		this.rafId = requestAnimationFrame(this.loop);
+		const rawDt = (now - this.lastTime) / 1e3;
+		const dt = Math.min(.05, Math.max(.001, rawDt));
+		this.lastTime = now;
+		if (this.paused) {
+			this.fx.render();
+			return;
+		}
+		// everything stands still, the picture stays
+		this.elapsed += dt;
+		this.track.update(dt, this.elapsed, this.state !== "countdown");
+		this.diorama.update(dt, this.elapsed);
+		const octx = this.obstacleCtx;
+		octx.active = this.state !== "countdown";
+		octx.cars = this.state === "builder" ? [] : this.world.cars;
+		octx.player = this.state === "racing" ? this.world.player : null;
+		for (const o of this.track.obstacles) o.update(dt, this.elapsed, octx);
+		// Feed live positions to Рыжик the Giant Cat!
+		const catRacers = this.carEntries.map((e) => ({ pos: {
+			x: e.car.x * UNIT,
+			y: e.car.y * UNIT,
+			z: e.car.z * UNIT
+		} }));
+		this.cat.update(dt, this.elapsed, catRacers, this.state === "racing" || this.state === "title", {
+			onChirp: () => {
+				if (this.state === "racing") this.sound.playCatChirp();
+				const t = this.cat.strikeTarget;
+				this.world.hazard = {
+					i: this.nearestPhysIdx(t.x / UNIT, t.z / UNIT),
+					lat: 0
+				};
+			},
+			onSwatImpact: (targetPos, rad) => {
+				// Exact spec slam(): flattens cars inside R for 1.25s then pops them back up!
+				slam(this.world, targetPos.x / UNIT, targetPos.z / UNIT, rad / UNIT);
+				this.world.hazard = null;
+			}
+		});
+		if (this.state === "racing") {
+			this.raceTime += dt;
+			this.world.input = this.getPlayerInput();
+			update(this.world, dt);
+			this.updateSecondaryEffects(dt);
+			for (const e of this.carEntries) {
+				e.visual.root.visible = true;
+				const a = animateBody(this.world, e.car, dt, this.elapsed);
+				this.applyBodyVisual(e, a, dt);
+			}
+			const pl = this.world.player;
+			this.sound.updateEngine(THREE.MathUtils.clamp(Math.abs(pl.v) / 31, 0, 1.25), pl.slip > 4.5, pl.nos || pl.boost > 0, true);
+		}
+		// Свои добавки. Если добавка сломалась, она отключается, а игра едет дальше
+		this.frameHooks = this.frameHooks.filter((hook) => {
+			try {
+				hook(dt, this);
+				return true;
+			} catch (err) {
+				console.error("Своя добавка сломалась и отключена:", err);
+				return false;
+			}
+		});
+		this.particles.update(dt, this.renderer.domElement.height);
+		this.updateCamera(dt);
+		this.updateShadowFollow(dt);
+		const pl = this.world.player;
+		const racingView = this.state === "racing" || this.state === "countdown";
+		this.fx.update(dt, {
+			blur: this.state === "builder" ? 0 : racingView ? 4.2 : 5.5,
+			focus: racingView ? .47 : .5,
+			spread: racingView ? .27 : .3,
+			boost: racingView && (pl.nos || pl.boost > 0) ? 1 : 0
+		});
+		this.fx.watchPerformance(rawDt);
+		this.fx.render();
+		this.hudTick += dt;
+		if (this.hudTick > .05 && this.state === "racing") {
+			this.hudTick = 0;
+			this.cb.onHud?.(this.buildHudPayload());
+		}
+	};
+	dispose() {
+		if (this.rafId) cancelAnimationFrame(this.rafId);
+		window.removeEventListener("resize", this.handleResize);
+		window.removeEventListener("keydown", this.handleKeyDown);
+		window.removeEventListener("keyup", this.handleKeyUp);
+		this.sound.dispose();
+		this.renderer.dispose();
+	}
+};
+
+// ════════════════════════════════════════════════════════════════════════════
+//  logo.js — БУКВЫ: большие надписи и значки
+// ════════════════════════════════════════════════════════════════════════════
+// Chunky hand-drawn lettering, drawn as rounded SVG strokes so it looks the same on every device
+// (no font files needed). Used by the title logo, the countdown and the finish headline.
+// third entry: plugs the sliver left inside the bowl
+// Буквы, которой нет в наборе (латиница, казахские буквы, значки), рисуем обычным жирным шрифтом
+// Название игры из пульта: одно слово — одна строка, несколько слов — две. Первая «О» в верхней строке становится пончиком
+var I = (body, extra = "") => `<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" ${extra}>${body}</svg>`;
+var ICONS = {
+	camera: I("<path d=\"M3 8.5A1.5 1.5 0 0 1 4.500 7H7l1.500-2.500h7L17 7h2.500A1.500 1.500 0 0 1 21 8.500v9a1.500 1.500 0 0 1-1.500 1.500h-15A1.500 1.500 0 0 1 3 17.500z\"/><circle cx=\"12\" cy=\"13\" r=\"3.500\"/>"),
+	sound: I("<path d=\"M4 9.500v5h3.500L12 18.500v-13L7.500 9.500z\" fill=\"currentColor\"/><path d=\"M15.500 9a4.200 4.200 0 0 1 0 6M18.300 6.500a8 8 0 0 1 0 11\"/>"),
+	music: I("<path d=\"M9 18V5.500l10-2V16\"/><circle cx=\"6.500\" cy=\"18\" r=\"2.500\" fill=\"currentColor\"/><circle cx=\"16.500\" cy=\"16\" r=\"2.500\" fill=\"currentColor\"/>"),
+	edit: I("<path d=\"M4 20l1-4.500L16 4.500a2.100 2.100 0 0 1 3.500 3.500L8.500 19z\"/><path d=\"M14 6.500l3.500 3.500\"/>"),
+	restart: I("<path d=\"M5 12a7 7 0 1 0 2.300-5.200\"/><path d=\"M4.500 3.500V8H9\"/>"),
+	pause: I("<path d=\"M8 5v14M16 5v14\" stroke-width=\"4\"/>"),
+	star: "<svg viewBox=\"0 0 24 24\" width=\"26\" height=\"26\" aria-hidden=\"true\"><path d=\"M12 2.600l2.800 6 6.600.8-4.900 4.500 1.300 6.500L12 17.200l-5.800 3.200 1.300-6.500L2.600 9.400l6.600-.8z\" fill=\"#ffc62e\" stroke=\"#2b211c\" stroke-width=\"2\" stroke-linejoin=\"round\"/></svg>",
+	key: "<svg viewBox=\"0 0 24 24\" width=\"24\" height=\"24\" aria-hidden=\"true\"><g fill=\"none\" stroke=\"#2b211c\" stroke-width=\"5.200\" stroke-linecap=\"round\"><circle cx=\"7.500\" cy=\"7.700\" r=\"3.800\"/><circle cx=\"7.500\" cy=\"16.300\" r=\"3.800\"/><path d=\"M8 12h12M20 9.500v5\"/></g><g fill=\"none\" stroke=\"#ffc62e\" stroke-width=\"2.400\" stroke-linecap=\"round\"><circle cx=\"7.500\" cy=\"7.700\" r=\"3.800\"/><circle cx=\"7.500\" cy=\"16.300\" r=\"3.800\"/><path d=\"M8 12h12M20 9.500v5\"/></g></svg>"
+};
+
+// ════════════════════════════════════════════════════════════════════════════
+//  main.js — ЭКРАН: кнопки, меню, приборы
+// ════════════════════════════════════════════════════════════════════════════
+// ЭКРАН: кнопки, меню, приборы и надписи поверх игры. Сама игра живёт в game.js.
+var $ = (id) => document.getElementById(id);
+var canvas = $("game-canvas");
+var hud = $("hud");
+var touchControls = $("touch-controls");
+var hudSpeed = $("hud-speed");
+var speedGauge = $("speed-gauge");
+var offTrackEl = $("off-track");
+var eventBanner = $("event-banner");
+var camLabel = $("cam-label");
+document.querySelectorAll("[data-icon]").forEach((el) => {
+	el.innerHTML = ICONS[el.dataset.icon];
+});
+var bannerTimeout = null;
+function showBanner(text) {
+	eventBanner.textContent = text;
+	eventBanner.classList.remove("hidden");
+	eventBanner.style.animation = "none";
+	eventBanner.offsetWidth;
+	eventBanner.style.animation = "";
+	clearTimeout(bannerTimeout);
+	bannerTimeout = setTimeout(() => eventBanner.classList.add("hidden"), 1150);
+}
+var game = new ToyRaceGame(canvas, {
+	onBanner: showBanner,
+	onHud(data) {
+		hudSpeed.textContent = String(data.speedKmh);
+		speedGauge.style.setProperty("--spd", Math.min(1, data.speedKmh / 190).toFixed(3));
+		speedGauge.classList.toggle("hot", data.boostActive);
+		offTrackEl.classList.toggle("hidden", !data.offTrack);
+	},
+	onCamChange(mode) {
+		camLabel.textContent = mode.label;
+		showBanner(`КАМЕРА: ${mode.label}`);
+	}
+});
+camLabel.textContent = CAM_MODES[game.camModeIndex].label;
+var isTouchDevice = () => window.matchMedia("(pointer: coarse)").matches || "ontouchstart" in window;
+// Гонки пока нет: приборы на экране с самого начала, можно сразу ехать
+hud.classList.remove("hidden");
+if (isTouchDevice()) touchControls.classList.remove("hidden");
+$("cam-btn").addEventListener("click", () => game.cycleCamera());
+// Wire touch controls cleanly
+document.querySelectorAll("[data-touch]").forEach((btn) => {
+	const name = btn.dataset.touch;
+	const down = (e) => {
+		e.preventDefault();
+		btn.classList.add("pressed");
+		game.sound.unlock();
+		game.setTouch(name, true);
+	};
+	const up = (e) => {
+		e.preventDefault();
+		btn.classList.remove("pressed");
+		game.setTouch(name, false);
+	};
+	btn.addEventListener("touchstart", down, { passive: false });
+	btn.addEventListener("touchend", up, { passive: false });
+	btn.addEventListener("touchcancel", up, { passive: false });
+	btn.addEventListener("mousedown", down);
+	btn.addEventListener("mouseup", up);
+	btn.addEventListener("mouseleave", up);
+});
+// Помощник для своих добавок (блок «МОИ ДОБАВКИ» в конце страницы)
+window.TURBO = {
+	game,
+	THREE,
+	UNIT,
+	// во сколько раз мир на экране больше мира физики
+	P,
+	// числа физики: скорость, разгон, сила тяжести — их можно менять прямо в игре
+	get car() {
+		return game.world.player;
+	},
+	// машинка игрока в мире физики: x, y, z — место, v — скорость, nitro — завод
+	get carModel() {
+		return game.carEntries.find((e) => e.car.isPlayer)?.visual.root;
+	},
+	// 3D-модель машинки игрока
+	everyFrame: (fn) => {
+		game.frameHooks.push(fn);
+	},
+	banner: showBanner
+};
+// Expose a tiny read-only debug hook for inspecting track / states in dev tools if desired
+window.__TURBO_BREAKFAST__ = {
+	game,
+	getState: () => game.state,
+	UNIT,
+	selfTest,
+	setCameraMode: (idx) => {
+		game.camModeIndex = idx % CAM_MODES.length;
+		camLabel.textContent = CAM_MODES[game.camModeIndex].label;
+	}
+};
+    </script>
+    <script type="module">
+// ═══════════ МОИ ДОБАВКИ ═══════════
+// Сюда дописывают свои идеи, которых нет в пульте. Этот блок переезжает из этапа в этап без изменений.
+// Под рукой есть помощник TURBO:
+//   TURBO.game             — вся игра (TURBO.game.scene — сцена, TURBO.game.sun — солнце)
+//   TURBO.car              — машинка игрока: x, y, z — где она, v — скорость
+//   TURBO.carModel         — 3D-модель машинки: к ней можно что-нибудь прикрепить
+//   TURBO.THREE            — библиотека для 3D-фигур
+//   TURBO.UNIT             — на это число умножают x, y, z машинки, чтобы попасть в то же место сцены
+//   TURBO.P                — числа физики: P.top — скорость, P.gravity — сила тяжести
+//   TURBO.everyFrame(fn)   — вызывать fn(dt, game) каждый кадр
+//   TURBO.banner("ТЕКСТ")  — показать надпись посередине экрана
+// МОИ-ДОБАВКИ-НАЧАЛО
+// МОИ-ДОБАВКИ-КОНЕЦ
+    </script>
+  </body>
+</html>
