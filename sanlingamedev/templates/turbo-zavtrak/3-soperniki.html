@@ -1582,7 +1582,7 @@ kbd {
     <script src="dvizhok.js"></script>
     <script type="module">
 // Код игры «Турбо-Завтрак». Этап 3 из 8: соперники.
-// Строк кода: 6227. Частей: 15 (pult, physics, textures, geo, trackData, track, car, room, props, diorama, picture, quiet, game, logo, main).
+// Строк кода: 6294. Частей: 15 (pult, physics, textures, geo, trackData, track, car, room, props, diorama, picture, quiet, game, logo, main).
 // Настройки игры — в самом начале страницы, в блоке GAME.
 // ════════════════════════════════════════════════════════════════════════════
 //  pult.js — ПУЛЬТ: читает настройки GAME из начала страницы
@@ -2283,17 +2283,45 @@ function stepWorld(w, dt = STEP) {
 	collide(w);
 }
 var _acc = 0;
+var _part = 1;
 function resetAccumulator() {
 	_acc = 0;
+	_part = 1;
 }
 function update(w, frameDt) {
+	// вызывать раз в кадр
 	_acc += Math.min(frameDt, .05);
 	while (_acc >= STEP) {
+		for (const c of w.cars) c.was = {
+			x: c.x,
+			y: c.y,
+			z: c.z,
+			h: c.h,
+			vx: c.vx,
+			vz: c.vz,
+			v: c.v
+		};
 		stepWorld(w, STEP);
 		_acc -= STEP;
 	}
+	_part = _acc / STEP;
 }
-// вызывать раз в кадр
+// Где нарисовать машину в этом кадре. Монитор показывает кадры не в такт шагам физики (60, 144, 240 Гц...),
+// поэтому рисуем её между двумя последними шагами: движение плавное на любом мониторе, а физика та же
+function pose(c) {
+	const a = c.was, k = _part;
+	if (!a || Math.hypot(c.x - a.x, c.y - a.y, c.z - a.z) > 2) return c;
+	// только что переставили на трассу — не тянуть через весь стол
+	return {
+		x: lerp(a.x, c.x, k),
+		y: lerp(a.y, c.y, k),
+		z: lerp(a.z, c.z, k),
+		h: a.h + wrapA(c.h - a.h) * k,
+		vx: lerp(a.vx, c.vx, k),
+		vz: lerp(a.vz, c.vz, k),
+		v: lerp(a.v, c.v, k)
+	};
+}
 // ===================== АНИМАЦИЯ КУЗОВА (раз в кадр, на физику не влияет) =====================
 // Модель смотрит в +z. Возвращает то, что надо присвоить мешам.
 function animateBody(w, c, dt, time) {
@@ -2306,12 +2334,14 @@ function animateBody(w, c, dt, time) {
 	c.roll = lerp(c.roll, c.yaw * .055 * clamp(c.v / 20, 0, 1.3), ease(9, dt));
 	c.spin += c.v * dt / .5;
 	// 0.5 — радиус колеса
+	const q = pose(c);
 	return {
-		x: c.x,
-		y: c.y,
-		z: c.z,
-		rotY: c.h,
-		// корень машины
+		x: q.x,
+		y: q.y,
+		z: q.z,
+		rotY: q.h,
+		v: q.v,
+		// корень машины и её скорость
 		scaleY: lerp(1 + c.sq, .16, fl),
 		scaleXZ: lerp(1 - c.sq * .4, 1.45, fl),
 		pitchX: c.pitch,
@@ -6146,6 +6176,19 @@ var WHEELS = [
 ];
 // from the middle of the car: sideways, ahead
 var TOTAL_LAPS = PULT.laps;
+// Everything below goes by seconds, never by frames, so the game looks the same on a 60 Hz and on a 240 Hz monitor
+var howMany = (perSecond, dt) => Math.floor(perSecond * dt + Math.random());
+// Smooth chase after a moving point; exact for any frame length, so uneven frames do not jerk the camera
+var AXES = [
+	"x",
+	"y",
+	"z"
+];
+function follow(at, was, goal, rate, dt) {
+	const keep = Math.exp(-rate * dt), lag = (1 - keep) / (rate * dt);
+	for (const k of AXES) at[k] = goal[k] - (goal[k] - was[k]) * lag + (at[k] - was[k]) * keep;
+	was.copy(goal);
+}
 var CAM_MODES = [
 	{
 		id: "iso",
@@ -6209,6 +6252,9 @@ var ToyRaceGame = class {
 		this.camera = new THREE.PerspectiveCamera(46, 16 / 9, 3.5, 580);
 		this.cameraPos = new THREE.Vector3(0, 122, 138);
 		this.cameraTarget = new THREE.Vector3(0, 0, 2);
+		this.cameraPosGoal = this.cameraPos.clone();
+		// where the camera was heading in the last frame
+		this.cameraTargetGoal = this.cameraTarget.clone();
 		this.camera.position.copy(this.cameraPos);
 		this.camera.lookAt(this.cameraTarget);
 		this.fx = new PostFX(this.renderer, this.scene, this.camera);
@@ -6318,6 +6364,11 @@ var ToyRaceGame = class {
 		this.sun.shadow.normalBias = .05;
 		this.scene.add(this.sun);
 		this.scene.add(this.sun.target);
+		this.sunAt = new THREE.Vector3();
+		this.sunGoal = new THREE.Vector3();
+		this.sunSide = new THREE.Vector3(0, 1, 0).cross(this.sunOffset).normalize();
+		// the two axes of the shadow picture
+		this.sunUp = this.sunOffset.clone().cross(this.sunSide).normalize();
 		// Gentle front fill so the sides facing the camera never go muddy
 		const fill = new THREE.DirectionalLight(0xfff8ef, .8);
 		fill.position.set(30, 60, 100);
@@ -6718,13 +6769,11 @@ var ToyRaceGame = class {
 	updateShadowFollow(dt) {
 		const mode = CAM_MODES[this.camModeIndex].id;
 		const wide = this.state === "title" || this.state === "builder" || mode === "wide";
-		const pl = this.world?.player;
+		const pl = this.world?.player && pose(this.world.player);
 		const tx = wide || !pl ? 0 : pl.x * UNIT;
 		const tz = wide || !pl ? 0 : pl.z * UNIT;
 		const targetHalf = wide ? 112 : 62;
-		this.sun.target.position.x += (tx - this.sun.target.position.x) * Math.min(1, dt * 6);
-		this.sun.target.position.z += (tz - this.sun.target.position.z) * Math.min(1, dt * 6);
-		this.sun.position.copy(this.sun.target.position).add(this.sunOffset);
+		follow(this.sunAt, this.sunGoal, new THREE.Vector3(tx, 0, tz), 6, dt);
 		if (Math.abs(this.shadowRadiusCurrent - targetHalf) > .5) {
 			this.shadowRadiusCurrent += (targetHalf - this.shadowRadiusCurrent) * Math.min(1, dt * 5);
 			const r = this.shadowRadiusCurrent;
@@ -6734,6 +6783,13 @@ var ToyRaceGame = class {
 			this.sun.shadow.camera.bottom = -r * .82;
 			this.sun.shadow.camera.updateProjectionMatrix();
 		}
+		// Move the shadow picture by whole pixels only: otherwise the edges of all shadows shimmer while the car drives
+		const cam = this.sun.shadow.camera, map = this.sun.shadow.mapSize, at = this.sun.target.position.copy(this.sunAt);
+		for (const [axis, cell] of [[this.sunSide, (cam.right - cam.left) / map.x], [this.sunUp, (cam.top - cam.bottom) / map.y]]) {
+			const d = this.sunAt.dot(axis);
+			at.addScaledVector(axis, Math.round(d / cell) * cell - d);
+		}
+		this.sun.position.copy(at).add(this.sunOffset);
 	}
 	// More cars in the garage than places on the grid: rivals are drawn anew each time the menu opens
 	shuffleRivals() {
@@ -6851,9 +6907,11 @@ var ToyRaceGame = class {
 	updateSecondaryEffects(dt) {
 		for (const entry of this.carEntries) {
 			const c = entry.car;
-			const wx = c.x * UNIT;
-			const wy = c.y * UNIT + ROAD_Y_OFFSET;
-			const wz = c.z * UNIT;
+			const seen = pose(c);
+			// sparks and dust start where the car is drawn
+			const wx = seen.x * UNIT;
+			const wy = seen.y * UNIT + ROAD_Y_OFFSET;
+			const wz = seen.z * UNIT;
 			const wvx = c.vx * UNIT;
 			const wvz = c.vz * UNIT;
 			const grounded = c.y - this.world.groundY(c.x, c.z, c.idx) < .3;
@@ -6898,7 +6956,7 @@ var ToyRaceGame = class {
 				}
 			}
 			// Decorative drift sparks, splashes & nitro exhaust sparks
-			const nfX = Math.sin(c.h), nfZ = Math.cos(c.h);
+			const nfX = Math.sin(seen.h), nfZ = Math.cos(seen.h);
 			const nrX = -nfZ, nrZ = nfX;
 			const offRoad = !c.deck && Math.abs(c.lat) > this.physTrack.half + .9;
 			if (grounded && c.flat <= 0 && c.slip > 4.5 && c.v > 6) for (const sx of [-.95, .95]) {
@@ -6914,20 +6972,23 @@ var ToyRaceGame = class {
 					alpha: .5,
 					color: c.slick > 0 ? 0xffe9a0 : 0xffffff
 				});
-				if (Math.random() < .25) this.particles.emit({
-					x: tx,
-					y: wy + .22,
-					z: tz,
-					vx: -nfX * 4 + (Math.random() - .5) * 3,
-					vy: 1.5 + Math.random() * 3,
-					vz: -nfZ * 4 + (Math.random() - .5) * 3,
-					color: c.slick > 0 ? 0xffe466 : 0xffc23a,
-					scale: .6,
-					life: .24,
-					grav: 12
-				});
+				for (let n = howMany(60, dt); n > 0; n--) {
+					const ago = Math.random() * dt;
+					this.particles.emit({
+						x: tx - wvx * ago,
+						y: wy + .22,
+						z: tz - wvz * ago,
+						vx: -nfX * 4 + (Math.random() - .5) * 3,
+						vy: 1.5 + Math.random() * 3,
+						vz: -nfZ * 4 + (Math.random() - .5) * 3,
+						color: c.slick > 0 ? 0xffe466 : 0xffc23a,
+						scale: .6,
+						life: .24,
+						grav: 12
+					});
+				}
 			}
-			if (c.wet && grounded && Math.abs(c.v) > 4 && Math.random() < .5) {
+			for (let n = c.wet && grounded && Math.abs(c.v) > 4 ? howMany(120, dt) : 0; n > 0; n--) {
 				const pud = this.track.puddles.reduce((a, b) => Math.hypot(b.x - wx, b.z - wz) < Math.hypot(a.x - wx, a.z - wz) ? b : a);
 				this.particles.emit({
 					x: wx + (Math.random() - .5) * 1.5,
@@ -6942,22 +7003,25 @@ var ToyRaceGame = class {
 					grav: 16
 				});
 			}
-			if (c.nos && Math.random() < .85) this.particles.emit({
-				x: wx - nfX * 2.1 + (Math.random() - .5) * .5,
-				y: wy + .45,
-				z: wz - nfZ * 2.1 + (Math.random() - .5) * .5,
-				vx: -nfX * 9 + (Math.random() - .5) * 2,
-				vy: 1 + Math.random() * 2,
-				vz: -nfZ * 9 + (Math.random() - .5) * 2,
-				color: [
-					55807,
-					0xffe838,
-					0xff4733
-				][Math.random() * 3 | 0],
-				scale: .9,
-				life: .2,
-				grav: 2
-			});
+			for (let n = c.nos ? howMany(200, dt) : 0; n > 0; n--) {
+				const ago = Math.random() * dt;
+				this.particles.emit({
+					x: wx - wvx * ago - nfX * 2.1 + (Math.random() - .5) * .5,
+					y: wy + .45,
+					z: wz - wvz * ago - nfZ * 2.1 + (Math.random() - .5) * .5,
+					vx: -nfX * 9 + (Math.random() - .5) * 2,
+					vy: 1 + Math.random() * 2,
+					vz: -nfZ * 9 + (Math.random() - .5) * 2,
+					color: [
+						55807,
+						0xffe838,
+						0xff4733
+					][Math.random() * 3 | 0],
+					scale: .9,
+					life: .2,
+					grav: 2
+				});
+			}
 			// Flour dust when a car leaves the road
 			if (offRoad && grounded && Math.abs(c.v) > 4 && Math.random() < dt * 34) this.particles.smoke.puff(wx - nfX * 1.4 + (Math.random() - .5) * 1.6, wy + .2, wz - nfZ * 1.4 + (Math.random() - .5) * 1.6, {
 				vx: wvx * .15,
@@ -6969,7 +7033,7 @@ var ToyRaceGame = class {
 				alpha: .4,
 				color: 0xfff0d2
 			});
-			if (offRoad && grounded && Math.abs(c.v) > 4 && Math.random() < .12) this.particles.emit({
+			for (let n = offRoad && grounded && Math.abs(c.v) > 4 ? howMany(29, dt) : 0; n > 0; n--) this.particles.emit({
 				x: wx + (Math.random() - .5) * 1.4,
 				y: wy,
 				z: wz + (Math.random() - .5) * 1.4,
@@ -6986,17 +7050,17 @@ var ToyRaceGame = class {
 	applyBodyVisual(entry, a, dt) {
 		const c = entry.car;
 		const v = entry.visual;
-		const tray = this.track.turntable?.cover(c.x * .9634146341463415, c.z * .9634146341463415) || 0;
+		const tray = this.track.turntable?.cover(a.x * .9634146341463415, a.z * .9634146341463415) || 0;
 		const onRoad = c.deck || Math.abs(c.lat) <= this.physTrack.half + .9;
 		// The road is a slab on the table: ease the car down over the kerb instead of dropping it
 		const yVisOff = THREE.MathUtils.lerp(ROAD_Y_OFFSET, .04, (1 - tray) * THREE.MathUtils.smoothstep(Math.abs(c.lat), this.physTrack.half + .1, this.physTrack.half + 1.5));
-		const groundP = this.world.groundY(c.x, c.z, c.idx);
+		const groundP = this.world.groundY(a.x, a.z, c.idx);
 		// Lean with the slope under the wheels (ramps, raised road, its banks)
 		let tiltX = 0, tiltZ = 0;
-		if (c.y - groundP < .2 && c.flat <= 0) {
-			const g = this.world.groundY, sx = Math.sin(c.h), cz = Math.cos(c.h), d = 1.25, e = .95;
+		if (a.y - groundP < .2 && c.flat <= 0) {
+			const g = this.world.groundY, sx = Math.sin(a.rotY), cz = Math.cos(a.rotY), d = 1.25, e = .95;
 			const rise = (ax, az) => {
-				const q = g(c.x + ax, c.z + az, c.idx) - groundP;
+				const q = g(a.x + ax, a.z + az, c.idx) - groundP;
 				return Math.abs(q) > .75 ? 0 : q;
 			};
 			tiltX = -Math.atan2(rise(sx * d, cz * d) - rise(-sx * d, -cz * d), d * 2);
@@ -7016,8 +7080,8 @@ var ToyRaceGame = class {
 		// Signature spinning brass wind-up key + wobbly antenna!
 		entry.keyAngle += (2.4 + Math.abs(c.v) * .45 + (c.boost > 0 ? 18 : 0)) * dt;
 		v.windUpKey.rotation.z = entry.keyAngle;
-		const dv = (c.v - entry.prevV) / Math.max(dt, .008);
-		entry.prevV = c.v;
+		const dv = (a.v - entry.prevV) / dt;
+		entry.prevV = a.v;
 		entry.antennaPitch += ((a.flame ? -.55 : -THREE.MathUtils.clamp(dv * .015, -.45, .45)) - entry.antennaPitch) * Math.min(1, dt * 8);
 		entry.antennaRoll += (c.yaw * .14 - entry.antennaRoll) * Math.min(1, dt * 8);
 		v.antennaPivot.rotation.set(entry.antennaPitch, 0, entry.antennaRoll);
@@ -7038,7 +7102,7 @@ var ToyRaceGame = class {
 		}
 		// Skid marks strictly on plain dry asphalt when animateBody signals skid!
 		if (a.skid && onRoad && !c.deck && !this.track.isOnStartStrip(c.idx / this.physTrack.N) && c.wet === false && c.slick <= 0) {
-			const nfX = Math.sin(c.h), nfZ = Math.cos(c.h);
+			const nfX = Math.sin(a.rotY), nfZ = Math.cos(a.rotY);
 			const nrX = -nfZ, nrZ = nfX;
 			const last = entry.lastSkid ||= {
 				x: 1e9,
@@ -7057,7 +7121,7 @@ var ToyRaceGame = class {
 			}
 		}
 		// Project shadow, underglow & player ring directly down onto ground surface
-		const airH = Math.max(0, (c.y - groundP) * UNIT);
+		const airH = Math.max(0, (a.y - groundP) * UNIT);
 		const ringClear = onRoad ? .115 : .05;
 		v.shadowDisc.position.y = ringClear - .02 - airH / Math.max(.16, a.scaleY);
 		v.shadowDisc.scale.setScalar(Math.max(.45, 1 - airH * .12));
@@ -7133,8 +7197,10 @@ var ToyRaceGame = class {
 		};
 	}
 	updateCamera(dt) {
-		const pl = this.world?.player;
-		if (!pl) return;
+		const car = this.world?.player;
+		if (!car) return;
+		const pl = pose(car);
+		const boosted = car.boost > 0;
 		const px = pl.x * UNIT;
 		const py = pl.y * UNIT;
 		const pz = pl.z * UNIT;
@@ -7164,13 +7230,13 @@ var ToyRaceGame = class {
 			if (mode === "iso") {
 				desiredPos.set(px + leadX - 11, py + 32, pz + leadZ + 35);
 				desiredTarget.set(px + leadX * .72, py + .6, pz + leadZ * .72);
-				desiredFov = 29 + (pl.boost > 0 ? 4.5 : 0);
+				desiredFov = 29 + (boosted ? 4.5 : 0);
 			} else if (mode === "chase") {
 				const backX = -Math.sin(pl.h) * 21;
 				const backZ = -Math.cos(pl.h) * 21;
 				desiredPos.set(px + backX, py + 17, pz + backZ);
 				desiredTarget.set(px + Math.sin(pl.h) * 7, py + .8, pz + Math.cos(pl.h) * 7);
-				desiredFov = 35 + (pl.boost > 0 ? 5 : 0);
+				desiredFov = 35 + (boosted ? 5 : 0);
 			} else {
 				desiredPos.set(0, 136, 148);
 				desiredTarget.set(0, 0, 1);
@@ -7187,11 +7253,12 @@ var ToyRaceGame = class {
 			// stepping back must not haze the table
 		}
 		const lerpRate = this.state === "title" ? 1.8 : 5.2;
-		this.cameraPos.lerp(desiredPos, Math.min(1, dt * lerpRate));
-		this.cameraTarget.lerp(desiredTarget, Math.min(1, dt * lerpRate * 1.2));
+		follow(this.cameraPos, this.cameraPosGoal, desiredPos, lerpRate, dt);
+		follow(this.cameraTarget, this.cameraTargetGoal, desiredTarget, lerpRate * 1.2, dt);
+		// Boosts and bumps rattle the camera: quick waves of the same strength and pace on every monitor
 		this.shakeAmount *= Math.exp(-9 * dt);
-		const sx = (Math.random() - .5) * this.shakeAmount * 1.4;
-		const sy = (Math.random() - .5) * this.shakeAmount * 1.2;
+		const sx = (Math.sin(this.elapsed * 109) + Math.sin(this.elapsed * 67 + 1)) * this.shakeAmount * .4;
+		const sy = (Math.sin(this.elapsed * 97 + 2) + Math.sin(this.elapsed * 73)) * this.shakeAmount * .35;
 		this.camera.position.set(this.cameraPos.x + sx, this.cameraPos.y + sy, this.cameraPos.z);
 		this.camera.lookAt(this.cameraTarget);
 		if (Math.abs(this.camera.fov - desiredFov) > .05) {
@@ -7288,7 +7355,7 @@ var ToyRaceGame = class {
 			this.sound.updateEngine(0, false, false, false);
 			if (this.state === "finished" && this.confettiTimer > 0) {
 				this.confettiTimer -= dt;
-				if (Math.random() < .25) this.particles.burst(pl.x * UNIT + (Math.random() - .5) * 6, pl.y * UNIT + 4, pl.z * UNIT + (Math.random() - .5) * 6, 8, [
+				for (let n = howMany(40, dt); n > 0; n--) this.particles.burst(pl.x * UNIT + (Math.random() - .5) * 6, pl.y * UNIT + 4, pl.z * UNIT + (Math.random() - .5) * 6, 8, [
 					0xff4733,
 					0xffbe26,
 					3066241,
